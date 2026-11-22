@@ -12,7 +12,7 @@ import type {
 	PdfFormat,
 	PdfFormatExtractor,
 } from "../pdf.type";
-import { parseTxnDate } from "../pdf.utils";
+import { pageHasText, parseTxnDate } from "../pdf.utils";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const parseCreditLimitAmount = (amount: string) => {
@@ -377,9 +377,9 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 export const uobCard: PdfFormat = {
 	searchString: "",
 	searchFn: (page) => {
-		const hasCreditCard = !!page.search("Credit Card").length;
-		const hasPaymentSummary = !!page.search("Payment Summary").length;
-		const hasUobName = !!page.search("uobgroup").length;
+		const hasCreditCard = pageHasText(page, "Credit Card");
+		const hasPaymentSummary = pageHasText(page, "Payment Summary");
+		const hasUobName = pageHasText(page, "uobgroup");
 		return hasCreditCard && hasUobName && hasPaymentSummary;
 	},
 	extractData: extractDataCard,
@@ -387,8 +387,8 @@ export const uobCard: PdfFormat = {
 export const uobAccount: PdfFormat = {
 	searchString: "",
 	searchFn: (page) => {
-		const hasAccountHeader = !!page.search("Statement of Account").length;
-		const hasUobName = !!page.search("uobgroup").length;
+		const hasAccountHeader = pageHasText(page, "Statement of Account");
+		const hasUobName = pageHasText(page, "uobgroup");
 		return hasAccountHeader && hasUobName;
 	},
 	extractData: extractDataAccount,

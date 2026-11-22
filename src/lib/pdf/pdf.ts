@@ -16,6 +16,7 @@ import {
 	type PdfParser,
 	statementDataBaseSchemaZ,
 } from "./pdf.type.ts";
+import { pageHasText } from "./pdf.utils.ts";
 
 const parseStatementPages = (document: mupdf.Document) => {
 	const dataToExtract: MuPdfStructuredTextPage[] = [];
@@ -37,13 +38,13 @@ const getDataExtractorForFormat = (
 	doc: mupdf.Document,
 ): { extractor: PdfFormatExtractor; companyName: Companies } => {
 	const firstPage = doc.loadPage(0);
-	if (firstPage.search(dbsCard.searchString).length) {
+	if (pageHasText(firstPage, dbsCard.searchString)) {
 		return { extractor: dbsCard.extractData, companyName: "DBS" };
 	} else if (dbsAccount.searchFn?.(firstPage)) {
 		return { extractor: dbsAccount.extractData, companyName: "DBS" };
-	} else if (firstPage.search(cpf.searchString).length) {
+	} else if (pageHasText(firstPage, cpf.searchString)) {
 		return { extractor: cpf.extractData, companyName: "CPF" };
-	} else if (firstPage.search(chocolate.searchString).length) {
+	} else if (pageHasText(firstPage, chocolate.searchString)) {
 		return {
 			extractor: chocolate.extractData,
 			companyName: "Chocolate Finance",
@@ -52,16 +53,16 @@ const getDataExtractorForFormat = (
 		return { extractor: uobCard.extractData, companyName: "UOB" };
 	} else if (uobAccount.searchFn?.(firstPage)) {
 		return { extractor: uobAccount.extractData, companyName: "UOB" };
-	} else if (firstPage.search(trustCard.searchString).length) {
+	} else if (pageHasText(firstPage, trustCard.searchString)) {
 		return { extractor: trustCard.extractData, companyName: "Trust Bank" };
-	} else if (firstPage.search(scbCard.searchString).length) {
+	} else if (pageHasText(firstPage, scbCard.searchString)) {
 		return {
 			extractor: scbCard.extractData,
 			companyName: "Standard Chartered",
 		};
-	} else if (firstPage.search(citiCard.searchString).length) {
+	} else if (pageHasText(firstPage, citiCard.searchString)) {
 		return { extractor: citiCard.extractData, companyName: "Citibank" };
-	} else if (firstPage.search(gxsAccount.searchString).length) {
+	} else if (pageHasText(firstPage, gxsAccount.searchString)) {
 		return { extractor: gxsAccount.extractData, companyName: "GXS" };
 	} else if (citiCardNoHeader.searchFn?.(firstPage)) {
 		return { extractor: citiCardNoHeader.extractData, companyName: "Citibank" };

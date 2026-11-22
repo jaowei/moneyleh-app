@@ -81,12 +81,13 @@ export default class DocTrainerWorkerPool extends EventEmitter {
 			}
 		});
 		worker.on("error", (err) => {
+			const error = err instanceof Error ? err : new Error(String(err));
 			// In case of an uncaught exception: Call the callback that was passed to
 			// `runTask` with the error.
 			if (worker[kTaskInfo]) {
-				worker[kTaskInfo].done(err, null);
+				worker[kTaskInfo].done(error, null);
 			} else {
-				this.emit("error", err);
+				this.emit("error", error);
 			}
 			// Remove the worker from the list and start a new Worker to replace the
 			// current one.

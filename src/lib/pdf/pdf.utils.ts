@@ -1,4 +1,16 @@
+import type { Page, PDFPage } from "mupdf";
 import { extendedDayjs, parseDateString } from "../dayjs.ts";
+
+/**
+ * Case-insensitive text search for a page.
+ *
+ * MuPDF >= 1.28.6 makes `search` case-sensitive by default, whereas earlier
+ * versions matched case-insensitively. Statement format detection relies on
+ * the old behaviour (e.g. "standard chartered" vs "Standard Chartered"), so
+ * set the option explicitly to keep it stable across MuPDF upgrades.
+ */
+export const pageHasText = (page: PDFPage | Page, needle: string) =>
+	page.search(needle, { "ignore-case": true }).length > 0;
 
 /**
  * @param dateStr we expect transaction dates to only contain day and month

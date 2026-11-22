@@ -7,7 +7,7 @@ import type {
 	PdfFormatExtractor,
 	StatementData,
 } from "../pdf.type";
-import { parseTxnDate } from "../pdf.utils";
+import { pageHasText, parseTxnDate } from "../pdf.utils";
 
 type ProcessedPdfBlockCiti = MuPdfStructuredTextBlock & { text: string };
 
@@ -366,8 +366,8 @@ export const citiCard: PdfFormat = {
 export const citiCardNoHeader: PdfFormat = {
 	searchString: "",
 	searchFn: (page) => {
-		const hasCompanyName = !!page.search("CITI").length;
-		const hasCardSummary = !!page.search("Payments & Credits").length;
+		const hasCompanyName = pageHasText(page, "CITI");
+		const hasCardSummary = pageHasText(page, "Payments & Credits");
 		return hasCardSummary && hasCompanyName;
 	},
 	extractData: extractDataCardNoHeader,

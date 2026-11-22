@@ -21,22 +21,22 @@
 		"@tensorflow-models/knn-classifier": "^1.2.6",
 		"@tensorflow-models/universal-sentence-encoder": "^1.3.3",
 		"@tensorflow/tfjs-node": "^4.22.0",
-		"better-auth": "^1.6.23",
+		"better-auth": "^1.7.27",
 		"csv-parse": "^6.2.1",
-		"dayjs": "^1.11.21",
+		"dayjs": "^1.11.23",
 		"drizzle-orm": "^0.44.7",
 		"drizzle-zod": "^0.8.3",
-		"hono": "^4.12.31",
-		"mupdf": "^1.28.0",
-		"natural": "^8.1.1",
+		"hono": "^4.13.19",
+		"mupdf": "^1.28.6",
+		"natural": "^8.2.6",
 		"resend": "^4.8.0",
-		"zod": "^4.4.3"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.15",
-		"@types/bun": "^1.3.14",
-		"drizzle-kit": "^0.31.10",
-		"lefthook": "^2.1.10"
+		"@types/bun": "^1.4.5",
+		"drizzle-kit": "^0.31.11",
+		"lefthook": "^2.2.2"
 	},
 	"trustedDependencies": [
 		"@tensorflow/tfjs-node",

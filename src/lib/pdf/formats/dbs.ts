@@ -10,7 +10,7 @@ import type {
 	PdfFormatExtractor,
 	PointsData,
 } from "../pdf.type.ts";
-import { parseTxnDate } from "../pdf.utils.ts";
+import { pageHasText, parseTxnDate } from "../pdf.utils.ts";
 
 const getStatementDateCard = (blocks: MuPdfStructuredTextBlock[]) => {
 	const statementDataTableHeaderIdx = blocks.findIndex((block) =>
@@ -434,10 +434,10 @@ export const dbsCard: PdfFormat = {
 export const dbsAccount: PdfFormat = {
 	searchString: "Consolidated Statement",
 	searchFn: (page) => {
-		const statementName = page.search("Consolidated Statement").length;
-		const companyName1 = page.search("DBS Co.").length;
-		const companyName2 = page.search("POSB Biz").length;
-		return !!statementName && !!companyName1 && !!companyName2;
+		const statementName = pageHasText(page, "Consolidated Statement");
+		const companyName1 = pageHasText(page, "DBS Co.");
+		const companyName2 = pageHasText(page, "POSB Biz");
+		return statementName && companyName1 && companyName2;
 	},
 	extractData: extractDataAccount,
 };
