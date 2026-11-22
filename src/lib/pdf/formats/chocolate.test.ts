@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import dayjs from "dayjs";
-import { testUser } from "../../test.utils";
+import { getFile, testUser } from "../../test.utils";
 import { pdfParser } from "../pdf";
 import type { MuPdfStructuredTextPage } from "../pdf.type";
 import { chocolate } from "./chocolate";
@@ -24,10 +24,65 @@ const makePage = (texts: string[]): MuPdfStructuredTextPage => ({
 
 describe("pdf: Chocolate finance statement", () => {
 	test("parse", async () => {
-		const file = Bun.file("./test-files/chocolate.pdf");
-		const buf = await file.arrayBuffer();
-		const f = new File([buf], "file");
-		const { data } = await pdfParser(f, testUser.id);
+		const file = await getFile("./test-files/chocolate-old.pdf");
+		const { data } = await pdfParser(file, testUser.id);
+		const dateObj = dayjs(data.statementDate);
+		expect(dateObj.year()).toBe(2024);
+		expect(dateObj.month()).toBe(6);
+		expect(data.type).toBe("broker");
+		if (data.type !== "broker") {
+			throw new Error("Expected a broker statement");
+		}
+
+		const txns = data.transactions;
+		expect(txns?.length).toBe(2);
+		expect(txns?.[0]?.amount).toBe(20000);
+		expect(txns?.[1]?.amount).toBe(52.99);
+		expect(txns?.every((t) => t.currency === "SGD")).toBe(true);
+
+		const portfolio = data.portfolio;
+		expect(portfolio).toBeArrayOfSize(4);
+		expect(portfolio.map((item) => item.instrumentName)).toEqual([
+			"Dimensional Global Short-Term Investment Grade Fixed Income Fund (DSF)",
+			"UOBAM United SGD Fund (USF)",
+			"Fullerton Short Term Interest Rate Fund (FST)",
+			"Lion Global Short Duration Bond Fund (LGF)",
+		]);
+
+		expect(portfolio[0]).toMatchObject({
+			units: 235.183,
+			price: 21.34,
+			marketValue: 5018.81,
+			currency: "SGD",
+			securityType: "managedFund",
+			unrealisedGain: 18.82,
+			unrealisedGainPct: 0.38,
+			allocationPct: 24.98,
+		});
+		expect(portfolio[1]).toMatchObject({
+			units: 5283.02,
+			price: 1.332,
+			marketValue: 7036.98,
+		});
+		expect(portfolio[2]).toMatchObject({
+			units: 5035.85,
+			price: 1.19672,
+			marketValue: 6026.5,
+		});
+		expect(portfolio[3]).toMatchObject({
+			units: 1680.77,
+			price: 1.1941,
+			marketValue: 2007.01,
+		});
+
+		expect(data.portfolioValue).toBe(20089.3);
+		const summed = portfolio.reduce((total, h) => total + h.marketValue, 0);
+		expect(summed).toBeCloseTo(data.portfolioValue ?? 0, 2);
+	});
+
+	test("parse current format", async () => {
+		const file = await getFile("./test-files/chocolate.pdf");
+		const { data } = await pdfParser(file, testUser.id);
 		const dateObj = dayjs(data.statementDate);
 		expect(dateObj.year()).toBe(2025);
 		expect(dateObj.month()).toBe(8);
@@ -98,7 +153,10 @@ describe("pdf: Chocolate finance statement", () => {
 	test("throws when the transactions section is missing", () => {
 		expect(() =>
 			chocolate.extractData(
-				[makePage(["September 2025"]), makePage(["nothing relevant"])],
+				[
+					makePage(["1 Sep 2025 – 30 Sep 2025"]),
+					makePage(["nothing relevant"]),
+				],
 				testUser.id,
 			),
 		).toThrow("account transactions");
@@ -108,7 +166,7 @@ describe("pdf: Chocolate finance statement", () => {
 		expect(() =>
 			chocolate.extractData(
 				[
-					makePage(["September 2025"]),
+					makePage(["1 Sep 2025 – 30 Sep 2025"]),
 					makePage(["Your transactions", "Chocolate Managed Account"]),
 				],
 				testUser.id,

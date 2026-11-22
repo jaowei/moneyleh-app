@@ -12,8 +12,10 @@ import {
 	type PdfFormatExtractor,
 } from "../pdf.type";
 
-const STATEMENT_DATE_FORMAT = "MMMM YYYY";
-const TRANSACTION_DATE_FORMAT = "D MMM";
+const STATEMENT_PERIOD_DATE_FORMATS = ["D MMM YYYY", "D MMMM YYYY"];
+const STATEMENT_PERIOD_PATTERN =
+	/(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\s*(?:–|—|-|to)\s*(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})/i;
+const TRANSACTION_DATE_FORMATS = ["D MMM", "DD MMM"];
 const TRANSACTION_ROW_LINE_COUNT = 4;
 // Transactions in the "Out" column sit to the right of this x coordinate.
 const MONEY_OUT_X_COORDINATE = 390;
@@ -99,23 +101,38 @@ const parseUnrealisedGain = (raw?: string) => {
 	};
 };
 
+const parseStatementPeriodEnd = (text: string) => {
+	const normalised = text
+		.replace(/\u00a0/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+
+	const match = normalised.match(STATEMENT_PERIOD_PATTERN);
+	const end = match?.[2];
+	if (!end) {
+		return undefined;
+	}
+
+	return parseDateString(end, STATEMENT_PERIOD_DATE_FORMATS);
+};
+
 const getStatementDate = (page: MuPdfStructuredTextPage) => {
 	const allLines = page.blocks.flatMap((block) => block.lines);
-	let results: { year: number; statementDate: string } | undefined;
+
 	for (const line of allLines) {
-		const parsedDate = parseDateString(line.text.trim(), STATEMENT_DATE_FORMAT);
-		if (parsedDate) {
-			const lastDayOfMonth = dayjs(parsedDate).endOf("month");
-			results = {
-				year: lastDayOfMonth.year(),
-				statementDate: lastDayOfMonth.toISOString(),
-			};
+		const periodEnd = parseStatementPeriodEnd(line.text);
+		if (!periodEnd) {
+			continue;
 		}
+
+		const lastDayOfMonth = dayjs(periodEnd).endOf("month");
+		return {
+			year: lastDayOfMonth.year(),
+			statementDate: lastDayOfMonth.toISOString(),
+		};
 	}
-	if (!results) {
-		throw ParsingErrors.statementDate;
-	}
-	return results;
+
+	throw ParsingErrors.statementDate;
 };
 
 const getTransactions = (
@@ -144,7 +161,7 @@ const getTransactions = (
 		}
 		const parsedDate = parseDateString(
 			dateLine.text.trim(),
-			TRANSACTION_DATE_FORMAT,
+			TRANSACTION_DATE_FORMATS,
 		);
 		if (!parsedDate) {
 			continue;
@@ -305,10 +322,10 @@ const extractData: PdfFormatExtractor = (dataToExtract, userId) => {
 	const { year, statementDate } = getStatementDate(firstPage);
 	data.statementDate = statementDate;
 
-	const remainingBlocks = dataToExtract.slice(1).flatMap((page) => page.blocks);
-	data.transactions = getTransactions(remainingBlocks, year, userId);
+	const allBlocks = dataToExtract.flatMap((page) => page.blocks);
+	data.transactions = getTransactions(allBlocks, year, userId);
 
-	const { holdings, portfolioValue } = getPortfolio(remainingBlocks);
+	const { holdings, portfolioValue } = getPortfolio(allBlocks);
 	assertPortfolioValueMatches(holdings, portfolioValue);
 	data.portfolio = holdings;
 	data.portfolioValue = portfolioValue;
