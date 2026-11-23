@@ -2,12 +2,13 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../lib/auth-client.ts";
 import { ERROR_MESSAGES } from "../lib/error";
+import { localPathOr } from "../lib/local-path";
 
 const fallbackRoute = "/dashboard";
 
 export const Route = createFileRoute("/login")({
 	validateSearch: (search) => ({
-		redirect: (search.redirect as string) || fallbackRoute,
+		redirect: localPathOr(search.redirect, fallbackRoute),
 	}),
 	beforeLoad: ({ context, search }) => {
 		// Redirect if already authenticated
@@ -24,6 +25,7 @@ const usernameInputName = "username";
 
 function LoginComponent() {
 	const { auth } = Route.useRouteContext();
+	const { redirect: redirectTo } = Route.useSearch();
 	const [error, setError] = useState("");
 	const [formSuccess, setFormSuccess] = useState<string>("");
 	const [isSignUp, setIsSignUp] = useState<boolean>(false);
@@ -43,10 +45,13 @@ function LoginComponent() {
 						email,
 						password,
 					});
+					setFormSuccess(
+						`Successfully signed up user, please check your email`,
+					);
 				} else {
 					await auth.login(email, password);
+					window.location.replace(redirectTo);
 				}
-				setFormSuccess(`Successfully signed up user, please check your email`);
 			} catch (e) {
 				console.error(e);
 				setError(ERROR_MESSAGES.GENERIC);

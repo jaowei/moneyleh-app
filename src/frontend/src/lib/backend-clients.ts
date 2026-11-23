@@ -39,6 +39,9 @@ export type GetTransactionDataRes = InferResponseType<
 export type PortfolioRes = InferResponseType<
 	(typeof backendRouteClient.api.portfolio)[":userId"]["$get"]
 >;
+export type DashboardRes = InferResponseType<
+	(typeof backendRouteClient.api.dashboard)[":userId"]["$get"]
+>;
 
 export type GetCompanyRes = InferResponseType<
 	typeof backendRouteClient.api.company.$get

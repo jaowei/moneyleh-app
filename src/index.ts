@@ -11,6 +11,7 @@ import { appLogger } from "./lib/logger.ts";
 import { accountRoute } from "./routes/account.ts";
 import { cardRoute } from "./routes/card.ts";
 import { companyRoute } from "./routes/company";
+import { dashboardRoute } from "./routes/dashboard.ts";
 import { portfolioRoute } from "./routes/portfolio.ts";
 import { statementRoute } from "./routes/statement.ts";
 import { tagRoute } from "./routes/tag.ts";
@@ -35,6 +36,7 @@ const routes = app
 	.route("/api/tag", tagRoute)
 	.route("/api/account", accountRoute)
 	.route("/api/card", cardRoute)
+	.route("/api/dashboard", dashboardRoute)
 	.route("/api/portfolio", portfolioRoute);
 
 // all ui focused endpoints

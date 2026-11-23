@@ -3,6 +3,7 @@ import {
 	toDateInputValue,
 	toIsoDate,
 	toLocaleDateString,
+	toMonthLabel,
 } from "./date-utils.ts";
 
 // The backend normalizes dates to UTC, so the calendar day shown must not
@@ -141,6 +142,33 @@ describe("date-utils", () => {
 		test("rejects empty and unparseable input", () => {
 			expect(toIsoDate("")).toBeUndefined();
 			expect(toIsoDate("not a date")).toBeUndefined();
+		});
+	});
+
+	describe("toMonthLabel", () => {
+		test("formats a month as a short month and year", () => {
+			expect(toMonthLabel("2026-09")).toBe(
+				new Date(Date.UTC(2026, 8, 1)).toLocaleDateString(undefined, {
+					month: "short",
+					year: "numeric",
+					timeZone: "UTC",
+				}),
+			);
+		});
+
+		test("is timezone stable", () => {
+			const labels = timeZones.map((tz) =>
+				inTz(tz, () => toMonthLabel("2026-01")),
+			);
+			expect(new Set(labels).size).toBe(1);
+		});
+
+		test("returns values that are not months unchanged", () => {
+			expect(toMonthLabel("2026-13")).toBe("2026-13");
+			expect(toMonthLabel("2026-00")).toBe("2026-00");
+			expect(toMonthLabel("2026-9")).toBe("2026-9");
+			expect(toMonthLabel("")).toBe("");
+			expect(toMonthLabel("not a month")).toBe("not a month");
 		});
 	});
 });

@@ -12,6 +12,7 @@ import {
 } from "chart.js";
 import { Chart } from "react-chartjs-2";
 import type { GetTransactionDataRes } from "../lib/backend-clients";
+import { getDaisyColor } from "../lib/chart-utils";
 
 ChartJS.register(
 	LinearScale,
@@ -29,13 +30,6 @@ interface AccountCardChartProps {
 	chartData: GetTransactionDataRes["chartData"];
 }
 
-const getDaisyColors = (prop: string = "--color-primary") => {
-	const doc = document.querySelector(":root");
-	if (doc) {
-		return getComputedStyle(doc).getPropertyValue(prop);
-	}
-};
-
 export const AccountCardChart = ({ chartData }: AccountCardChartProps) => {
 	const maxView = 6;
 	return (
@@ -47,13 +41,13 @@ export const AccountCardChart = ({ chartData }: AccountCardChartProps) => {
 						{
 							type: "line" as const,
 							label: `Movement - ${currency}`,
-							borderColor: `${getDaisyColors("--color-info-content")}`,
+							borderColor: `${getDaisyColor("--color-info-content")}`,
 							data: valuesLabels.movementValues.slice(maxView * -1),
 						},
 						{
 							type: "bar" as const,
 							label: `Balance - ${currency}`,
-							backgroundColor: `${getDaisyColors("--color-info")}`,
+							backgroundColor: `${getDaisyColor("--color-info")}`,
 							data: valuesLabels.balanceValues.slice(maxView * -1),
 						},
 					],

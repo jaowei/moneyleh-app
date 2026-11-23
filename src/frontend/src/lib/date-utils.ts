@@ -34,6 +34,28 @@ export const toDateInputValue = (value: string): string => {
 };
 
 /**
+ * `YYYY-MM` -> a short month label for charts ("Sep 2026"). Values that are not
+ * a month string are returned unchanged.
+ */
+export const toMonthLabel = (value: string): string => {
+	const match = /^(\d{4})-(\d{2})$/.exec(value);
+	if (!match) {
+		return value;
+	}
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const date = new Date(Date.UTC(year, month - 1, 1));
+	if (Number.isNaN(date.getTime()) || month < 1 || month > 12) {
+		return value;
+	}
+	return date.toLocaleDateString(undefined, {
+		month: "short",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+};
+
+/**
  * `YYYY-MM-DD` -> ISO date-time string, or `undefined` when the input is empty
  * or not a real calendar day.
  */
