@@ -140,12 +140,16 @@ export const TransactionSplitButton = ({
 			)}
 			<button
 				type="button"
-				className={`btn ${forTable ? "btn-xs" : "btn-sm"} btn-accent`}
+				className="btn btn-sm"
 				disabled={disabled}
 				onClick={onClick}
+				aria-label={forTable ? "Split transaction" : undefined}
 			>
 				{!forTable && "Apply Splits"}
-				<span className="icon-[fluent--arrow-split-24-filled]"></span>
+				<span
+					className="icon-[fluent--arrow-split-24-filled]"
+					aria-hidden="true"
+				></span>
 			</button>
 		</div>
 	</div>

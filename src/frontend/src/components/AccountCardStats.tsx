@@ -13,7 +13,7 @@ export const AccountCardStats = ({
 }: AccountCardStatsProps) => {
 	return (
 		<div className="bg-base-100 border-base-300 border rounded-sm">
-			<table className="table table-xs">
+			<table className="table table-sm">
 				<thead className="bg-base-300">
 					<tr>
 						<th>Total transactions</th>
@@ -29,7 +29,7 @@ export const AccountCardStats = ({
 							{Object.entries(currentBalance).map(([curr, value]) => (
 								<div
 									key={`${curr}-${value}`}
-									className="text-primary text-sm fond-bold"
+									className="text-base-content text-sm font-bold"
 								>
 									{curr} {currencyFormatter(value, curr)}
 								</div>

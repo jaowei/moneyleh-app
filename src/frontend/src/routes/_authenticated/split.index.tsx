@@ -116,8 +116,10 @@ function SplitComponent() {
 			<SplitStats splits={splits} />
 			<div className="flex flex-col gap-2">
 				<div>
-					<h1 className="text-xl font-bold text-primary">Your transactions</h1>
-					<table className="table table-zebra table-xs">
+					<h1 className="text-xl font-bold text-base-content">
+						Your transactions
+					</h1>
+					<table className="table table-zebra table-sm">
 						<TableHeaders />
 						<tbody>
 							{transactions.transactionsToReceive.map((t) => {
@@ -127,10 +129,10 @@ function SplitComponent() {
 					</table>
 				</div>
 				<div>
-					<h1 className="text-xl font-bold text-primary">
+					<h1 className="text-xl font-bold text-base-content">
 						Transactions from others
 					</h1>
-					<table className="table table-zebra table-xs">
+					<table className="table table-zebra table-sm">
 						{transactions.transactionsToPayByUser.map(
 							(transactionsForUser, idx) => {
 								return (

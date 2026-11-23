@@ -86,7 +86,7 @@ export const PortfolioTable = ({
 			)}
 			{rows.length > 0 && (
 				<>
-					<table className="table table-zebra table-xs table-pin-rows border border-base-300 rounded w-full">
+					<table className="table table-zebra table-sm table-pin-rows border border-base-300 rounded w-full">
 						<thead>
 							<tr>
 								<th className="min-w-[280px]">Instrument</th>

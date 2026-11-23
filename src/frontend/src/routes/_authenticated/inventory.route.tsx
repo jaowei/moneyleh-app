@@ -18,7 +18,7 @@ function InventoryLayoutComponent() {
 
 	return (
 		<div className="flex flex-row h-full">
-			<ul className="menu h-full bg-base-200 rounded-box xl:min-w-40 min-2-30">
+			<ul className="menu h-full bg-base-200 rounded-box xl:min-w-40">
 				<li>
 					<Link to="/inventory">Summary</Link>
 				</li>
@@ -27,15 +27,9 @@ function InventoryLayoutComponent() {
 				</li>
 			</ul>
 			<div className="w-full overflow-auto">
-				<div className="breadcrumbs pl-4">
-					<ul>
-						{crumbs.map((match) => (
-							<li key={match.id} className="font-bold text-accent-content">
-								<Link to={match.fullPath}>{match.loaderData?.crumb}</Link>
-							</li>
-						))}
-					</ul>
-				</div>
+				<h1 className="px-4 py-2 text-2xl font-bold">
+					{crumbs.at(-1)?.loaderData?.crumb}
+				</h1>
 				<Outlet />
 			</div>
 		</div>

@@ -113,7 +113,7 @@ const AccountHoldings = ({ group }: { group: AccountGroup }) => {
 					))}
 				</div>
 			</div>
-			<table className="table table-zebra table-xs w-full">
+			<table className="table table-zebra table-sm w-full">
 				<thead>
 					<tr>
 						<th className="min-w-[240px]">Instrument</th>

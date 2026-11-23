@@ -1,4 +1,56 @@
 @import "tailwindcss";
 
-@plugin "daisyui";
+@plugin "daisyui" {
+	themes: false;
+}
+
+/* Furrow: manila paper, ink, tangerine ear tag, grass green for what is in date. */
+@plugin "daisyui/theme" {
+	name: "moneyleh";
+	default: true;
+	prefersdark: false;
+	color-scheme: light;
+
+	--color-base-100: oklch(96% 0.011 85);
+	--color-base-200: oklch(92% 0.016 85);
+	--color-base-300: oklch(88% 0.013 85);
+	--color-base-content: oklch(18% 0.006 60);
+	--color-primary: oklch(70% 0.19 40);
+	--color-primary-content: oklch(18% 0.006 60);
+	--color-secondary: oklch(48% 0.11 150);
+	--color-secondary-content: oklch(99.5% 0.005 85);
+	--color-accent: oklch(18% 0.006 60);
+	--color-accent-content: oklch(96% 0.011 85);
+	--color-neutral: oklch(18% 0.006 60);
+	--color-neutral-content: oklch(96% 0.011 85);
+	--color-info: oklch(60% 0.05 232);
+	--color-info-content: oklch(99.5% 0.005 85);
+	--color-success: oklch(48% 0.11 150);
+	--color-success-content: oklch(99.5% 0.005 85);
+	--color-warning: oklch(76% 0.13 70);
+	--color-warning-content: oklch(18% 0.006 60);
+	--color-error: oklch(52% 0.16 28);
+	--color-error-content: oklch(99.5% 0.005 85);
+
+	--radius-selector: 0.25rem;
+	--radius-field: 0.375rem;
+	--radius-box: 0.625rem;
+	--size-selector: 0.25rem;
+	--size-field: 0.25rem;
+	--border: 1px;
+	--depth: 1;
+	--noise: 0;
+}
+
 @plugin "@iconify/tailwind4";
+
+@layer base {
+	::selection {
+		background-color: var(--color-primary);
+		color: var(--color-primary-content);
+	}
+
+	:root {
+		caret-color: var(--color-base-content);
+	}
+}

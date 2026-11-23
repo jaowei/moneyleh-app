@@ -214,7 +214,9 @@ const TableRowAmount = ({ children }: { children: number }) => {
 		style: "currency",
 		currency: "SGD",
 	}).format(children);
-	return <td className="overflow-y-auto text-primary font-bold">{amount}</td>;
+	return (
+		<td className="overflow-y-auto text-base-content font-bold">{amount}</td>
+	);
 };
 
 function InventoryComponent() {

@@ -19,7 +19,7 @@ interface TagPickerProps {
 	forTable?: boolean;
 }
 
-const tagTableStyle = "table table-zebra table-xs border border-base";
+const tagTableStyle = "table table-zebra table-sm border border-base";
 
 const tagFilter = (searchQuery: string) => {
 	return (tag: UiTag) => {

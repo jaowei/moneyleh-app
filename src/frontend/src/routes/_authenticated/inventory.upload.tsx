@@ -84,51 +84,42 @@ function RouteComponent() {
 
 	return (
 		<div className="flex flex-col items-center gap-4 w-full">
-			<div className="flex flex-col items-center gap-4 w-full">
-				<div className="flex flex-row items-center gap-4 content-center">
-					<fieldset className="fieldset">
-						<legend className="fieldset-legend">Upload a statement</legend>
-						<input
-							type="file"
-							className="file-input input-sm"
-							accept=".csv, .pdf, .xls, .xlsx"
-							onChange={handleFileStatementUploadInput}
-						/>
-						<p className="fieldset-label">
-							Upload your monthly bank/account statements
-						</p>
-						{uploadError && (
-							<div className="alert alert-error">{uploadError}</div>
-						)}
-					</fieldset>
-					<fieldset className="fieldset">
-						<legend className="fieldset-legend"></legend>
-						<button
-							type="button"
-							className="btn btn-sm"
-							onClick={handleClearClick}
-						>
-							Clear data
-						</button>
-						<p className="fieldset-label"></p>
-					</fieldset>
+			<fieldset className="fieldset">
+				<legend className="fieldset-legend">Upload a statement</legend>
+				<div className="flex flex-row items-center gap-2">
+					<input
+						type="file"
+						className="file-input file-input-sm"
+						accept=".csv, .pdf, .xls, .xlsx"
+						onChange={handleFileStatementUploadInput}
+					/>
+					<button
+						type="button"
+						className="btn btn-sm"
+						onClick={handleClearClick}
+						disabled={!uploadInfo}
+					>
+						Clear data
+					</button>
 				</div>
-				{uploadInfo && uploadInfo.taggedTransactions?.length > 0 && (
-					<div className="p-3 w-full">
-						<h2 className="text-xl xl:text-2xl font-bold mb-2">
-							Statement Date:{" "}
-							{toLocaleDateString(uploadInfo.statementInfo.statementDate)}
-						</h2>
-						<UploadViewer
-							fileUploadRes={uploadInfo}
-							usersRes={usersRes}
-							userId={user.id}
-							tagData={tagData}
-							companies={companyData}
-						/>
-					</div>
-				)}
-			</div>
+				<p className="label">Upload your monthly bank/account statements</p>
+				{uploadError && <div className="alert alert-error">{uploadError}</div>}
+			</fieldset>
+			{uploadInfo && uploadInfo.taggedTransactions?.length > 0 && (
+				<div className="p-3 w-full">
+					<h2 className="text-xl xl:text-2xl font-bold mb-2 tabular-nums">
+						Statement Date:{" "}
+						{toLocaleDateString(uploadInfo.statementInfo.statementDate)}
+					</h2>
+					<UploadViewer
+						fileUploadRes={uploadInfo}
+						usersRes={usersRes}
+						userId={user.id}
+						tagData={tagData}
+						companies={companyData}
+					/>
+				</div>
+			)}
 		</div>
 	);
 }

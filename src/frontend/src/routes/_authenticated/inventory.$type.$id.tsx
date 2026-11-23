@@ -170,7 +170,7 @@ function InventoryDataComponent() {
 			)}
 			<div className="self-center w-full max-h-[53vh] xl:max-h-[46vh] overflow-auto border rounded-sm border-neutral-content">
 				{data.transactions.length > 0 && (
-					<table className="table table-zebra table-xs table-pin-rows">
+					<table className="table table-zebra table-sm table-pin-rows">
 						<EditableTransactionsTableHeader />
 						<tbody>
 							{editableTransactions.map((t, idx) => (

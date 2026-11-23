@@ -396,7 +396,7 @@ const TransactionViewerTable = ({
 					</div>
 				)}
 			</div>
-			<table className="table table-zebra table-xs table-pin-rows border border-base-300 rounded w-full">
+			<table className="table table-zebra table-sm table-pin-rows w-full">
 				<thead>
 					<tr>
 						<th className="w-10">

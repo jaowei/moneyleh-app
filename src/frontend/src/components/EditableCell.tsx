@@ -82,7 +82,7 @@ export const EditableCell = ({
 				}`;
 			}
 			case "transactionDate":
-				return `${base} w-full max-w-28 font-mono text-xs`;
+				return `${base} w-full max-w-28 font-mono tabular-nums text-xs`;
 			default:
 				return `${base} w-full`;
 		}

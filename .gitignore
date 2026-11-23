@@ -11,3 +11,4 @@ test-files/
 *failed_training.json
 *failed-transactions-*
 .playwright-mcp
+.hallmark
