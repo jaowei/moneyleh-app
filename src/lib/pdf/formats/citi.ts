@@ -121,7 +121,9 @@ const walkLines = (block: ProcessedPdfBlockCiti, xCoordThreshold = 35) => {
 	let accm = "";
 	for (const [idx, line] of block.lines.entries()) {
 		const currDiff = line.x - prevX;
-		if (currDiff > xCoordThreshold) {
+		// a large jump in either direction starts a new column, e.g. the card
+		// number wrapped after the amount on some rows
+		if (Math.abs(currDiff) > xCoordThreshold) {
 			results.push(accm);
 			accm = line.text;
 		} else if (idx === block.lines.length - 1) {
@@ -146,9 +148,15 @@ const processCardTransactions = (
 		const txn = walkLines(block);
 
 		try {
-			const desc = txn.slice(1, txn.length - 1).join(" ") || "";
+			// the amount is not always the last line, some rows append the card number
+			const amountIdx = txn.findLastIndex((t) =>
+				/^\(?[\d,]+\.\d{2}\)?$/.test(t.trim()),
+			);
+			const desc =
+				txn.slice(1, amountIdx < 0 ? txn.length - 1 : amountIdx).join(" ") ||
+				"";
 			let amount = 0;
-			const amountItem = txn.at(-1);
+			const amountItem = amountIdx < 0 ? undefined : txn[amountIdx];
 			if (amountItem) {
 				const sign = amountItem.includes("(") ? 1 : -1;
 				const cleanStr = amountItem

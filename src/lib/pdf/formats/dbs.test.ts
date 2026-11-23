@@ -18,6 +18,15 @@ describe("pdf: dbs formats", () => {
 						expect(d.transactions).toBeArrayOfSize(20);
 					}
 					d.transactions.forEach(testATransaction);
+					// CR-suffixed amounts (bill payments, reversals) must keep their value
+					const credits = d.transactions
+						.filter((t) => t.amount > 0)
+						.map((t) => t.amount)
+						.sort((a, b) => a - b);
+					expect(credits).toEqual(
+						idx === 0 ? [16.2, 180, 444.12] : [8.59, 264.01, 758.59],
+					);
+					expect(d.transactions.some((t) => t.amount === 0)).toBeFalse();
 				});
 
 				const pointsArr = Object.entries(data.points);

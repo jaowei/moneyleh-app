@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import { ParsingErrors } from "../../../errors";
 import { parseDateString } from "../../dayjs";
 import { appLogger } from "../../logger";
@@ -8,6 +7,7 @@ import type {
 	PdfFormat,
 	PdfFormatExtractor,
 } from "../pdf.type";
+import { parseTxnDate } from "../pdf.utils";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const extractedData: CardStatementData = {
@@ -126,8 +126,18 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 
 			const unformattedDateLine = transactionBlock.lines[0];
 			if (!unformattedDateLine) continue;
-			const year = dayjs(extractedData.statementDate).year();
-			const transactionDate = `${unformattedDateLine.text} ${year}`;
+			// derives the year from the statement date, rolling back to the
+			// previous year for December rows on a January statement
+			const transactionDate = parseTxnDate(
+				unformattedDateLine.text,
+				extractedData.statementDate,
+			);
+			if (!transactionDate) {
+				appLogger(
+					`WARN: Unable to parse txn date (${unformattedDateLine.text})`,
+				);
+				continue;
+			}
 			const unformattedAmount = transactionBlock.lines.at(-1)?.text;
 
 			let amount = 0;

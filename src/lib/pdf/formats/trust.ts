@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import { ParsingErrors } from "../../../errors";
 import { parseDateString } from "../../dayjs";
 import { appLogger } from "../../logger";
@@ -7,6 +6,7 @@ import type {
 	PdfFormat,
 	PdfFormatExtractor,
 } from "../pdf.type";
+import { parseTxnDate } from "../pdf.utils";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const extractedData: CardStatementData = {
@@ -131,10 +131,9 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 			continue;
 		}
 
-		const year = dayjs(extractedData.statementDate).year();
-		const transactionDate = parseDateString(
-			`${firstLine.text} ${year}`,
-			"DD MMM YYYY",
+		const transactionDate = parseTxnDate(
+			firstLine.text,
+			extractedData.statementDate,
 		);
 
 		const match = transactionBlock.lines.at(-1)?.text.match(/\+?\d+.\d+/);

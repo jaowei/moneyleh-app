@@ -31,6 +31,11 @@ describe("pdf: uob formats", () => {
 			Object.values(data.accounts).forEach((d) => {
 				expect(d.transactions.length).toBe(12);
 				d.transactions.forEach(testATransaction);
+				expect(
+					d.transactions.every((t) =>
+						/^\d{4}-\d{2}-\d{2}T/.test(t.transactionDate),
+					),
+				).toBeTrue();
 			});
 		} else {
 			throw Error("Should be a account statement");

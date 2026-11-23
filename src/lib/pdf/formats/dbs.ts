@@ -125,15 +125,13 @@ const extractPointsDataCard = (block: MuPdfStructuredTextBlock) => {
 
 const parseAmountCard = (amountLine: MuPdfStructuredLine) => {
 	const clean = amountLine.text.replaceAll(",", "");
-	let sign = -1;
-	if (clean.includes("CR")) {
-		sign = 1;
+	const sign = clean.includes("CR") ? 1 : -1;
+	const value = Number(clean.replace("CR", "").trim());
+	if (!Number.isFinite(value)) {
+		appLogger(`WARN: Unable to parse transaction amount (${amountLine.text})`);
+		return;
 	}
-	try {
-		return Number(clean) * sign;
-	} catch (e) {
-		appLogger(`WARN: Unable to parse transaction amount`);
-	}
+	return value * sign;
 };
 const processTransactions = (
 	blocks: MuPdfStructuredTextBlock[],
@@ -220,7 +218,6 @@ const processTransactions = (
 					.map((line) => line.text)
 					.join(" ");
 				const amountLine = blocks[currIdx + 1]?.lines[0];
-				console.log(amountLine?.text);
 				if (amountLine) {
 					transaction.amount = parseAmountCard(amountLine) || 0;
 				} else {

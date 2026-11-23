@@ -11,6 +11,15 @@ describe("pdf: scb formats", () => {
 			Object.values(data.cards).forEach((card) => {
 				card.transactions.forEach(testATransaction);
 				expect(card.transactions.length).toBe(9);
+				// December rows of a January statement belong to the previous year
+				expect(card.transactions[0]?.transactionDate).toBe(
+					"2025-12-29T00:00:00.000Z",
+				);
+				expect(
+					card.transactions.every((t) =>
+						/^\d{4}-\d{2}-\d{2}T/.test(t.transactionDate),
+					),
+				).toBeTrue();
 			});
 		} else {
 			throw new Error("Shoudl be card type");

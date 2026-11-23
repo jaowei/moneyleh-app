@@ -24,6 +24,10 @@ describe("pdf: trust bank formats", () => {
 			Object.values(data.cards).forEach((cardData) => {
 				expect(cardData.transactions.length).toBe(3);
 				cardData.transactions.forEach(testATransaction);
+				// a December row on a January statement belongs to the previous year
+				expect(cardData.transactions[0]?.transactionDate).toBe(
+					"2025-12-26T00:00:00.000Z",
+				);
 			});
 		} else {
 			throw new Error("Should be card type data");

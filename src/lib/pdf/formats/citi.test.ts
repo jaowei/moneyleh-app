@@ -37,6 +37,11 @@ describe("pdf: Citibank statements", () => {
 			cards[0]?.transactions.forEach((t) => {
 				testATransaction(t);
 			});
+			// rows with the card number wrapped after the amount must still parse
+			expect(
+				cards[0]?.transactions.every((t) => Number.isFinite(t.amount)),
+			).toBeTrue();
+			expect(cards[0]?.transactions.map((t) => t.amount)).toContain(-6.3);
 			expect(data.creditLimit).toBe(0);
 			expect(data.statementDate).toBe("2026-04-28T00:00:00.000Z");
 			expect(data.dueDate).toBe("2026-05-23T00:00:00.000Z");

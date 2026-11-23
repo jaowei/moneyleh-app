@@ -1,4 +1,3 @@
-import dayjs from "dayjs";
 import type { TransactionsInsertSchema } from "../../../db/schema";
 import { ParsingErrors } from "../../../errors";
 import { parseDateString } from "../../dayjs";
@@ -285,10 +284,11 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 			}
 		};
 
-		const statementYear = dayjs(extractedData.statementDate).year();
-		const transactionDate =
-			parseDateString(`${firstLine.text} ${statementYear}`, "DD MMM YYYY") ||
-			firstLine.text;
+		const transactionDate = parseTxnDate(
+			firstLine.text,
+			extractedData.statementDate,
+		);
+		if (!transactionDate) return;
 		let description: string;
 		let amount: number;
 		if (!splitOver2Blocks) {
