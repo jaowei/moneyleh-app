@@ -15,4 +15,6 @@ export const ParsingErrors = {
 	points: new Error("Format error: Unable to parse points"),
 	accountTransactions: new Error("Unable to parse account transactions"),
 	portfolio: new Error("Format error: Unable to parse portfolio items"),
+	reconciliation: (detail: string) =>
+		new Error(`Format error: Statement movements do not reconcile (${detail})`),
 };

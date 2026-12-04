@@ -95,6 +95,7 @@ export interface CPFStatementData extends StatementDataBaseSchema {
 
 export const brokerNames = {
 	chocolate: "chocolateManagedAccount",
+	ibkr: "interactiveBrokersAccount",
 } as const;
 
 /**

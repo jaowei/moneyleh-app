@@ -6,6 +6,7 @@ import { citiCard, citiCardNoHeader } from "./formats/citi.ts";
 import { cpf } from "./formats/cpf.ts";
 import { dbsAccount, dbsCard } from "./formats/dbs.ts";
 import { gxsAccount } from "./formats/gxs.ts";
+import { ibkr } from "./formats/ibkr.ts";
 import { scbCard } from "./formats/scb.ts";
 import { trustCard } from "./formats/trust.ts";
 import { uobAccount, uobCard } from "./formats/uob.ts";
@@ -48,6 +49,11 @@ const getDataExtractorForFormat = (
 		return {
 			extractor: chocolate.extractData,
 			companyName: "Chocolate Finance",
+		};
+	} else if (ibkr.searchFn?.(firstPage)) {
+		return {
+			extractor: ibkr.extractData,
+			companyName: "Interactive Brokers",
 		};
 	} else if (uobCard.searchFn?.(firstPage)) {
 		return { extractor: uobCard.extractData, companyName: "UOB" };
