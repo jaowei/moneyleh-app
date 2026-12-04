@@ -286,6 +286,26 @@ describe("/api/transaction", () => {
 			expect(queryRes.length).toBe(0);
 		});
 
+		test("does not insert into db: accountInfo missing accountId", async () => {
+			const res = await app.request("/api/transaction", {
+				method: "POST",
+				body: JSON.stringify({
+					transactions: [testTransaction],
+					statementInfo: {
+						statementDate: new Date().toISOString(),
+						statementOwnershipId: 1,
+					},
+					accountInfo: { accountName: "test-account" },
+					companyId: 1,
+				}),
+				...jsonHeader,
+			});
+			expect(res.status).toBe(400);
+			expect(await res.text()).toInclude(
+				"accountInfo.accountId must be a number",
+			);
+		});
+
 		test("does not insert into db: invalid payload", async () => {
 			const testTransactions: PostTransactionPayload = {
 				transactions: [

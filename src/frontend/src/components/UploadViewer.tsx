@@ -239,10 +239,19 @@ const TransactionViewerTable = ({
 	const handleSaveTransactionsClick = async () => {
 		if (!statementInfo.statementOwnershipId) throw new Error();
 		reset();
+		const accountId = accountInfo?.accountId;
+		const cardId = cardInfo?.cardId;
 		try {
 			const res = await backendRouteClient.api.transaction.$post({
 				json: {
-					transactions: editableTransactions,
+					// Every txn in a tab belongs to the tab's account/card. Fill the
+					// id in when linking happened after parsing, otherwise validation
+					// rejects rows with neither accountId nor cardId.
+					transactions: editableTransactions.map((txn) => ({
+						...txn,
+						...(accountId ? { accountId } : {}),
+						...(cardId ? { cardId } : {}),
+					})),
 					// Broker statements persist the parsed portfolio alongside
 					// any money movements. Empty for card and account statements.
 					holdings,
@@ -489,6 +498,7 @@ const TabContent = ({
 	const statementIsNotLinked = !statementInfo.statementOwnerIds[idx];
 	const [isUnlinked, setIsUnlinked] = useState(statementIsNotLinked);
 	const [newStatementOwnerId, setNewStatementOwnerId] = useState<number>();
+	const [linkedEntityId, setLinkedEntityId] = useState<number>();
 	const [saved, setSaved] = useState(false);
 	const [holdingRows, setHoldingRows] = useState(() =>
 		toEditableHoldingRows(fileUploadRes.portfolio[idx] ?? []),
@@ -508,6 +518,19 @@ const TabContent = ({
 		name,
 		companyId: `${companyId}`,
 	};
+
+	// A freshly linked account/card only updates `newStatementOwnerId`; the
+	// upload response still has the entity id as undefined. Backfill it so the
+	// save payload carries a real accountId/cardId.
+	const resolvedAccountInfo = accountInfo[idx]
+		? {
+				...accountInfo[idx],
+				accountId: accountInfo[idx].accountId ?? linkedEntityId,
+			}
+		: undefined;
+	const resolvedCardInfo = cardInfo[idx]
+		? { ...cardInfo[idx], cardId: cardInfo[idx].cardId ?? linkedEntityId }
+		: undefined;
 
 	const handleDialogAddClick = async (id: number) => {
 		const data = isAccount
@@ -529,6 +552,9 @@ const TabContent = ({
 			setIsUnlinked(false);
 			const linked = await linkRes.json();
 			setNewStatementOwnerId(linked.data.id);
+			setLinkedEntityId(
+				linked.data.accountId ?? linked.data.cardId ?? undefined,
+			);
 		} else if (!assignRes.ok) {
 			setAddingError((await getBackendErrorResponse(assignRes)).message);
 		} else {
@@ -586,8 +612,8 @@ const TabContent = ({
 						statementOwnershipId:
 							statementInfo.statementOwnerIds[idx] || newStatementOwnerId,
 					}}
-					accountInfo={accountInfo[idx]}
-					cardInfo={cardInfo[idx]}
+					accountInfo={resolvedAccountInfo}
+					cardInfo={resolvedCardInfo}
 					tagData={tagData}
 					saveDisabled={isUnlinked}
 					companyId={companyId}

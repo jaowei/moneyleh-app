@@ -65,13 +65,19 @@ const transactionsFromUIZ = z.array(transactionFromUIZ);
 
 const cardInfoPayloadZ = z
 	.object({
-		cardId: z.coerce.number(),
+		cardId: z.coerce.number({
+			error:
+				"cardInfo.cardId must be a number. The statement was not linked to a card before saving.",
+		}),
 		cardName: z.string(),
 	})
 	.optional();
 const accountInfoPayloadZ = z
 	.object({
-		accountId: z.coerce.number(),
+		accountId: z.coerce.number({
+			error:
+				"accountInfo.accountId must be a number. The statement was not linked to an account before saving.",
+		}),
 		accountName: z.string(),
 	})
 	.optional();
