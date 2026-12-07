@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router";
 import React, {
 	type ChangeEvent,
 	type Dispatch,
@@ -6,7 +5,6 @@ import React, {
 	useState,
 } from "react";
 import { useAuth } from "../context/auth.tsx";
-import { useAccountCardModal } from "../hooks/useAccountCardModal.ts";
 import { useRequestState } from "../hooks/useRequestState.ts";
 import { useTagModal } from "../hooks/useTagModal.ts";
 import {
@@ -18,11 +16,8 @@ import {
 	backendRouteClient,
 	type FileUploadRes,
 	type GetCompanyRes,
-	type PostAccountRes,
-	type PostCardRes,
 	type Tag,
 	type TransactionSplitUI,
-	uiRouteClient,
 } from "../lib/backend-clients.ts";
 import {
 	type EditableTransactionField,
@@ -35,9 +30,8 @@ import {
 	toEditableHoldingRows,
 	toHoldingPayload,
 } from "../lib/editable-holdings.ts";
-import { getBackendErrorResponse } from "../lib/error.ts";
-import { AccountCardDialog } from "./AccountCardDialog.tsx";
 import { EditableCell } from "./EditableCell.tsx";
+import { EntityLinkPanel } from "./EntityLinkPanel.tsx";
 import { PortfolioTable } from "./PortfolioTable.tsx";
 import { TagPicker, TagPickerModal, type UiTag } from "./TagPicker.tsx";
 import { TagTableViewer } from "./TagTableViewer.tsx";
@@ -54,9 +48,16 @@ interface TransactionViewerProps {
 	usersRes: UsersResponse;
 }
 
-interface TransactionViewerTabContentProps extends TransactionViewerProps {
+interface TransactionViewerTabContentProps {
+	fileUploadRes: FileUploadRes;
+	tagData: Tag[];
+	usersRes: UsersResponse;
 	transactions: FileUploadRes["taggedTransactions"][0];
 	idx: number;
+	statementOwnerId: number | undefined;
+	linkedEntityId: number | undefined;
+	isSaved: boolean;
+	onSaved: (idx: number) => void;
 }
 
 interface TransactionsTableProps {
@@ -72,6 +73,8 @@ interface TransactionsTableProps {
 	companyId: number;
 	usersRes: UsersResponse;
 	onSaveSuccess?: () => void;
+	saveLabel?: string;
+	hideActionBar?: boolean;
 }
 
 interface TransactionRowProps {
@@ -190,6 +193,8 @@ const TransactionViewerTable = ({
 	companyId,
 	usersRes,
 	onSaveSuccess,
+	saveLabel: saveLabelProp,
+	hideActionBar,
 }: TransactionsTableProps) => {
 	const { user } = useAuth();
 	const [editableTransactions, setEditableTransactions] =
@@ -230,11 +235,13 @@ const TransactionViewerTable = ({
 	const hasAnythingToSave =
 		editableTransactions.length > 0 || holdings.length > 0;
 	const holdingsIncomplete = hasIncompleteHolding(holdings);
-	const saveLabel = holdings.length
-		? editableTransactions.length > 0
-			? `Save holdings and transactions for ${name}`
-			: `Save holdings for ${name}`
-		: `Save transactions for ${name}`;
+	const saveLabel =
+		saveLabelProp ??
+		(holdings.length
+			? editableTransactions.length > 0
+				? `Save holdings and transactions for ${name}`
+				: `Save holdings for ${name}`
+			: `Save transactions for ${name}`);
 
 	const handleSaveTransactionsClick = async () => {
 		if (!statementInfo.statementOwnershipId) throw new Error();
@@ -368,43 +375,45 @@ const TransactionViewerTable = ({
 
 	return (
 		<div className="flex flex-col w-full h-full items-center justify-center gap-4 pt-2">
-			<div className="flex flex-col items-center sticky top-0 bg-base-100 z-10 w-full py-2 shadow gap-2">
-				<button
-					type="button"
-					className="btn btn-primary btn-sm xl:btn-md "
-					disabled={
-						saveDisabled ||
-						requestSuccess ||
-						!hasAnythingToSave ||
-						holdingsIncomplete
-					}
-					onClick={handleSaveTransactionsClick}
-				>
-					{saveLabel}
-				</button>
-				{holdingsIncomplete && (
-					<div role="alert" className="alert alert-warning py-2">
-						<span>Give every holding an instrument name before saving.</span>
-					</div>
-				)}
-				{error && (
-					<div role="alert" className="alert alert-error">
-						<span>{error}</span>
-					</div>
-				)}
-				{hasMultiSelect && (
-					<div className="flex flex-col gap-2 items-center">
-						<div className="flex flex-row gap-3 items-center">
-							<TagPicker onTagPickerClick={handleMultiSelectTagPickerOpen} />
-							<TransactionSplitButton onClick={handleMultiSelectSplitOpen} />
+			{!hideActionBar && (
+				<div className="flex flex-col items-center sticky top-0 bg-base-100 z-10 w-full py-2 shadow gap-2">
+					<button
+						type="button"
+						className="btn btn-primary btn-sm xl:btn-md "
+						disabled={
+							saveDisabled ||
+							requestSuccess ||
+							!hasAnythingToSave ||
+							holdingsIncomplete
+						}
+						onClick={handleSaveTransactionsClick}
+					>
+						{saveLabel}
+					</button>
+					{holdingsIncomplete && (
+						<div role="alert" className="alert alert-warning py-2">
+							<span>Give every holding an instrument name before saving.</span>
 						</div>
-						<p className="text-sm text-warning-content">
-							Note: You are in multi-select mode, tag selections will be added
-							to existing tags while split selections will override values
-						</p>
-					</div>
-				)}
-			</div>
+					)}
+					{error && (
+						<div role="alert" className="alert alert-error">
+							<span>{error}</span>
+						</div>
+					)}
+					{hasMultiSelect && (
+						<div className="flex flex-col gap-2 items-center">
+							<div className="flex flex-row gap-3 items-center">
+								<TagPicker onTagPickerClick={handleMultiSelectTagPickerOpen} />
+								<TransactionSplitButton onClick={handleMultiSelectSplitOpen} />
+							</div>
+							<p className="text-sm text-warning-content">
+								Note: You are in multi-select mode, tag selections will be added
+								to existing tags while split selections will override values
+							</p>
+						</div>
+					)}
+				</div>
+			)}
 			<table className="table table-zebra table-sm table-pin-rows w-full">
 				<thead>
 					<tr>
@@ -472,56 +481,23 @@ const TabContent = ({
 	fileUploadRes,
 	idx,
 	transactions,
-	companies,
 	tagData,
 	usersRes: users,
-	userId,
+	statementOwnerId,
+	linkedEntityId,
+	isSaved,
+	onSaved,
 }: TransactionViewerTabContentProps) => {
-	const router = useRouter();
-	const {
-		statementInfo,
-		accountInfo,
-		cardInfo,
-		companyId,
-		availableAccounts,
-		availableCards,
-	} = fileUploadRes;
+	const { statementInfo, accountInfo, cardInfo, companyId } = fileUploadRes;
 
-	const {
-		dialogRef,
-		addingError,
-		setAddingError,
-		handleModalClose,
-		handleModalOpen,
-	} = useAccountCardModal();
-
-	const statementIsNotLinked = !statementInfo.statementOwnerIds[idx];
-	const [isUnlinked, setIsUnlinked] = useState(statementIsNotLinked);
-	const [newStatementOwnerId, setNewStatementOwnerId] = useState<number>();
-	const [linkedEntityId, setLinkedEntityId] = useState<number>();
-	const [saved, setSaved] = useState(false);
+	const [saved, setSaved] = useState(isSaved);
 	const [holdingRows, setHoldingRows] = useState(() =>
 		toEditableHoldingRows(fileUploadRes.portfolio[idx] ?? []),
 	);
-	const [entitiesToLink, setEntitiesToLink] = useState(
-		availableAccounts[idx] || availableCards[idx] || [],
-	);
 
-	const isCard = cardInfo[idx]?.cardName;
-	const isAccount = accountInfo[idx]?.accountName;
-	const title = isCard ? "Card" : "Account";
-	const name =
-		transactions[0]?.accountName ||
-		accountInfo[idx]?.accountName ||
-		cardInfo[idx]?.cardName;
-	const initialValues = {
-		name,
-		companyId: `${companyId}`,
-	};
+	const isBroker = fileUploadRes.statementType === "broker";
 
-	// A freshly linked account/card only updates `newStatementOwnerId`; the
-	// upload response still has the entity id as undefined. Backfill it so the
-	// save payload carries a real accountId/cardId.
+	// Backfill linked entity ID so the save payload carries a real accountId/cardId
 	const resolvedAccountInfo = accountInfo[idx]
 		? {
 				...accountInfo[idx],
@@ -532,108 +508,69 @@ const TabContent = ({
 		? { ...cardInfo[idx], cardId: cardInfo[idx].cardId ?? linkedEntityId }
 		: undefined;
 
-	const handleDialogAddClick = async (id: number) => {
-		const data = isAccount
-			? { accountData: [{ accountId: id, userId }] }
-			: { cardData: [{ cardId: id, userId }] };
-		const assignRes = await uiRouteClient.assignTo[":userId"].$post({
-			param: { userId },
-			json: data,
-		});
-		const linkRes = await uiRouteClient.linkStatement.$post({
-			json: {
-				identifier: name,
-				...(isAccount ? { accountId: id } : { cardId: id }),
-			},
-		});
-		if (assignRes.ok && linkRes.ok) {
-			dialogRef.current?.close();
-			router.invalidate();
-			setIsUnlinked(false);
-			const linked = await linkRes.json();
-			setNewStatementOwnerId(linked.data.id);
-			setLinkedEntityId(
-				linked.data.accountId ?? linked.data.cardId ?? undefined,
-			);
-		} else if (!assignRes.ok) {
-			setAddingError((await getBackendErrorResponse(assignRes)).message);
-		} else {
-			setAddingError((await getBackendErrorResponse(linkRes)).message);
-		}
+	const handleSaveSuccess = () => {
+		setSaved(true);
+		onSaved(idx);
 	};
 
-	const handleLinkFormSuccess = (created: PostAccountRes | PostCardRes) => {
-		const { id, name, companyId } = created;
-		const targetCompany = companies.find((company) => company.id === companyId);
-		if (!targetCompany) throw new Error("Could not find company");
-		const companyName = targetCompany.name;
-		const newEntity = { id, name, companyName };
-		setEntitiesToLink((prev) => [...prev, newEntity]);
-	};
+	const hasHoldings = holdingRows.length > 0;
+	const hasTransactions = transactions.length > 0;
+	const holdingsIncomplete = hasIncompleteHolding(
+		toHoldingPayload(holdingRows),
+	);
+	const name =
+		transactions[0]?.accountName ||
+		accountInfo[idx]?.accountName ||
+		cardInfo[idx]?.cardName;
+	const saveLabel =
+		isBroker && hasHoldings && hasTransactions
+			? `Save ${holdingRows.length} holdings + ${transactions.length} transactions for ${name}`
+			: isBroker && hasHoldings
+				? `Save ${holdingRows.length} holdings for ${name}`
+				: `Save ${transactions.length} transactions for ${name}`;
 
 	return (
-		<>
-			<input
-				type="radio"
-				name="transactions-tabs"
-				className="tab"
-				aria-label={`${name}`}
-				defaultChecked={idx === 0}
-			/>
-			<div className="tab-content border-base-300 bg-base-100 max-h-[58vh] xl:max-h-[65vh] overflow-auto">
-				{isUnlinked && (
-					<div>
-						<h2 className="text-xl xl:text-2xl">New {title} detected</h2>
-						<p>
-							{name} is not associated with any {title}, link to existing or
-							create a new {title}
-						</p>
-						<button
-							type="button"
-							className="btn btn-sm btn-accent"
-							onClick={handleModalOpen}
-						>
-							Link or add {title}
-						</button>
-					</div>
-				)}
-				{fileUploadRes.statementType === "broker" && (
-					<PortfolioTable
-						rows={holdingRows}
-						setRows={setHoldingRows}
-						canEdit={!saved && !isUnlinked}
-					/>
-				)}
+		<div className="flex flex-col gap-6">
+			{isBroker && hasHoldings && (
+				<PortfolioTable
+					rows={holdingRows}
+					setRows={setHoldingRows}
+					canEdit={!saved}
+				/>
+			)}
+			{hasTransactions && (
 				<TransactionViewerTable
 					transactions={transactions}
 					holdings={toHoldingPayload(holdingRows)}
 					statementInfo={{
 						statementDate: statementInfo.statementDate,
-						statementOwnershipId:
-							statementInfo.statementOwnerIds[idx] || newStatementOwnerId,
+						statementOwnershipId: statementOwnerId,
 					}}
 					accountInfo={resolvedAccountInfo}
 					cardInfo={resolvedCardInfo}
 					tagData={tagData}
-					saveDisabled={isUnlinked}
+					saveDisabled={holdingsIncomplete}
 					companyId={companyId}
 					usersRes={users}
-					onSaveSuccess={() => setSaved(true)}
+					onSaveSuccess={handleSaveSuccess}
+					saveLabel={saveLabel}
+					hideActionBar
 				/>
-				<AccountCardDialog
-					ref={dialogRef}
-					entityType={isAccount ? "account" : "card"}
-					companyData={companies}
-					userId={userId}
-					onModalClose={handleModalClose}
-					handleSelection={handleDialogAddClick}
-					entitiesToAdd={entitiesToLink}
-					selectionError={addingError}
-					formInitialValues={initialValues}
-					onFormSuccess={handleLinkFormSuccess}
-				/>
+			)}
+			{/* Single sticky action bar at bottom */}
+			<div className="sticky bottom-0 bg-base-100/95 backdrop-blur-sm py-3 border-t border-base-300 flex justify-end">
+				<button
+					type="button"
+					className="btn btn-primary btn-sm xl:btn-md"
+					disabled={
+						saved || holdingsIncomplete || (!hasHoldings && !hasTransactions)
+					}
+					onClick={() => {}}
+				>
+					{saved ? "Saved" : saveLabel}
+				</button>
 			</div>
-		</>
+		</div>
 	);
 };
 
@@ -644,25 +581,244 @@ export default function UploadViewer({
 	userId,
 	usersRes,
 }: TransactionViewerProps) {
+	const [entitiesLinked, setEntitiesLinked] = useState(false);
+	const [linkedEntities, setLinkedEntities] = useState<
+		Map<number, { statementOwnerId: number; entityId: number }>
+	>(new Map());
+	const [savedTabs, setSavedTabs] = useState<Set<number>>(new Set());
+	const [selectedTab, setSelectedTab] = useState(0);
+
+	// Compute unlinked entities from the upload response
+	const unlinkedEntities = fileUploadRes.statementInfo.statementOwnerIds
+		.map((ownerId, idx) => {
+			if (ownerId !== undefined) return null;
+			const isCard = !!fileUploadRes.cardInfo[idx];
+			const name =
+				fileUploadRes.accountInfo[idx]?.accountName ||
+				fileUploadRes.cardInfo[idx]?.cardName;
+			const type: "account" | "card" = isCard ? "card" : "account";
+			const availableEntities = isCard
+				? fileUploadRes.availableCards[idx]
+				: fileUploadRes.availableAccounts[idx];
+			return {
+				index: idx,
+				name: name ?? "Unknown",
+				type,
+				availableEntities: availableEntities ?? [],
+				companyId: fileUploadRes.companyId,
+			};
+		})
+		.filter((e): e is NonNullable<typeof e> => e !== null);
+
+	const handleEntityLinked = (
+		index: number,
+		statementOwnerId: number,
+		entityId: number,
+	) => {
+		setLinkedEntities((prev) => {
+			const next = new Map(prev);
+			next.set(index, { statementOwnerId, entityId });
+			return next;
+		});
+	};
+
+	const handleAllLinked = () => {
+		setEntitiesLinked(true);
+	};
+
+	const handleTabSaved = (idx: number) => {
+		setSavedTabs((prev) => {
+			const next = new Set(prev);
+			next.add(idx);
+			return next;
+		});
+	};
+
+	// If there are unlinked entities and we haven't linked them all yet, show the link panel
+	if (!entitiesLinked && unlinkedEntities.length > 0) {
+		return (
+			<EntityLinkPanel
+				unlinkedEntities={unlinkedEntities}
+				companies={companies}
+				userId={userId}
+				onAllLinked={handleAllLinked}
+				onEntityLinked={handleEntityLinked}
+			/>
+		);
+	}
+
+	const savedCount = savedTabs.size;
+	const totalTabs = fileUploadRes.taggedTransactions.length;
+
 	return (
-		<div className="tabs tabs-border">
-			{fileUploadRes.taggedTransactions.map((transactionsPerAccount, idx) => {
+		<div>
+			<div className="tabs tabs-border overflow-x-auto" role="tablist">
+				{fileUploadRes.taggedTransactions.map((transactionsPerAccount, idx) => {
+					const uniqueKey =
+						fileUploadRes.accountInfo[idx]?.accountName ||
+						fileUploadRes.cardInfo[idx]?.cardName;
+					const isCard = !!fileUploadRes.cardInfo[idx];
+					const isBroker = fileUploadRes.statementType === "broker";
+					const linked = linkedEntities.get(idx);
+					const hasOwnerId =
+						linked?.statementOwnerId ??
+						fileUploadRes.statementInfo.statementOwnerIds[idx];
+					const txnCount = transactionsPerAccount.length;
+					const holdingCount = fileUploadRes.portfolio[idx]?.length ?? 0;
+
+					const typeBadge = isBroker ? (
+						<span className="badge badge-primary badge-xs ml-1">Broker</span>
+					) : isCard ? (
+						<span className="badge badge-secondary badge-xs ml-1">Card</span>
+					) : (
+						<span className="badge badge-accent badge-xs ml-1">Account</span>
+					);
+
+					const statusBadge = !hasOwnerId ? (
+						<span className="badge badge-warning badge-xs ml-1">Unlinked</span>
+					) : savedTabs.has(idx) ? (
+						<span className="badge badge-success badge-xs ml-1">Saved</span>
+					) : (
+						<span className="badge badge-ghost badge-xs ml-1">Unsaved</span>
+					);
+
+					return (
+						<button
+							type="button"
+							key={uniqueKey}
+							role="tab"
+							aria-selected={selectedTab === idx}
+							className={`tab ${selectedTab === idx ? "tab-active" : ""}`}
+							onClick={() => setSelectedTab(idx)}
+						>
+							{getTabIcon(isBroker ? "broker" : isCard ? "card" : "account")}
+							<span className="truncate max-w-[200px]">{uniqueKey}</span>
+							{typeBadge}
+							{txnCount > 0 && (
+								<span className="badge badge-ghost badge-xs ml-1">
+									{txnCount} txns
+								</span>
+							)}
+							{holdingCount > 0 && (
+								<span className="badge badge-info badge-xs ml-1">
+									{holdingCount} holdings
+								</span>
+							)}
+							{statusBadge}
+						</button>
+					);
+				})}
+				{totalTabs > 1 && (
+					<div
+						tabIndex={0}
+						className="tab px-3 py-2 text-xs text-base-content/50 flex items-center gap-2"
+						role="tab"
+						aria-disabled="true"
+					>
+						{getTabIcon("progress")} {savedCount} of {totalTabs} saved
+					</div>
+				)}
+			</div>
+			{(() => {
+				const transactionsPerAccount =
+					fileUploadRes.taggedTransactions[selectedTab];
 				const uniqueKey =
-					fileUploadRes.accountInfo[idx]?.accountName ||
-					fileUploadRes.cardInfo[idx]?.cardName;
+					fileUploadRes.accountInfo[selectedTab]?.accountName ||
+					fileUploadRes.cardInfo[selectedTab]?.cardName;
+				const linked = linkedEntities.get(selectedTab);
 				return (
 					<TabContent
 						key={uniqueKey}
 						fileUploadRes={fileUploadRes}
 						tagData={tagData}
-						companies={companies}
-						userId={userId}
 						usersRes={usersRes}
 						transactions={transactionsPerAccount}
-						idx={idx}
+						idx={selectedTab}
+						statementOwnerId={
+							linked?.statementOwnerId ??
+							(fileUploadRes.statementInfo.statementOwnerIds[selectedTab] as
+								| number
+								| undefined)
+						}
+						linkedEntityId={linked?.entityId}
+						isSaved={savedTabs.has(selectedTab)}
+						onSaved={handleTabSaved}
 					/>
 				);
-			})}
+			})()}
 		</div>
 	);
+}
+
+function getTabIcon(type: "card" | "account" | "broker" | "progress") {
+	switch (type) {
+		case "card":
+			return (
+				<svg
+					aria-label="card"
+					className="w-4 h-4"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2}
+						d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+					/>
+				</svg>
+			);
+		case "account":
+			return (
+				<svg
+					aria-label="account"
+					className="w-4 h-4"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2}
+						d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+					/>
+				</svg>
+			);
+		case "broker":
+			return (
+				<svg
+					aria-label="broker"
+					className="w-4 h-4"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2}
+						d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+					/>
+				</svg>
+			);
+		case "progress":
+			return (
+				<svg
+					aria-label="progress"
+					className="w-4 h-4"
+					fill="none"
+					stroke="currentColor"
+					viewBox="0 0 24 24"
+				>
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={2}
+						d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+					/>
+				</svg>
+			);
+	}
 }

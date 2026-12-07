@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { type ChangeEventHandler, useState } from "react";
+import { DismissableAlert } from "../../components/DismissableAlert.tsx";
 import UploadViewer from "../../components/UploadViewer";
 import { useAuth } from "../../context/auth";
 import { fetchAllUsers } from "../../lib/auth-client";
@@ -42,29 +43,35 @@ function RouteComponent() {
 
 	const [uploadInfo, setUploadInfo] = useState<FileUploadRes | undefined>();
 	const [uploadError, setUploadError] = useState("");
+	const [isUploading, setIsUploading] = useState(false);
 
 	if (!user?.id) return <div>Please login</div>;
 
 	const handleClearClick = () => {
 		setUploadInfo(undefined);
+		setUploadError("");
 	};
 
 	const handleFileStatementUploadInput: ChangeEventHandler<
 		HTMLInputElement
 	> = async (e) => {
 		setUploadError("");
-		const files = e.target.files;
+		const targetFile = e.target.files?.[0];
 		const userId = user.id;
-		const targetFile = files?.[0];
 
 		if (!userId) throw new Error("No user id!");
 		if (!targetFile) throw new Error("No file found!");
+
+		// Clear previous statement and allow re-uploading the same file
+		setUploadInfo(undefined);
+		e.target.value = "";
+		setIsUploading(true);
 
 		try {
 			const res = await uiRouteClient.fileUpload.$post({
 				form: {
 					userId,
-					file: files[0],
+					file: targetFile,
 				},
 			});
 			if (res.ok) {
@@ -79,47 +86,112 @@ function RouteComponent() {
 			} else {
 				setUploadError(JSON.stringify(error));
 			}
+		} finally {
+			setIsUploading(false);
 		}
 	};
 
 	return (
-		<div className="flex flex-col items-center gap-4 w-full">
-			<fieldset className="fieldset">
-				<legend className="fieldset-legend">Upload a statement</legend>
-				<div className="flex flex-row items-center gap-2">
-					<input
-						type="file"
-						className="file-input file-input-sm"
-						accept=".csv, .pdf, .xls, .xlsx"
-						onChange={handleFileStatementUploadInput}
-					/>
-					<button
-						type="button"
-						className="btn btn-sm"
-						onClick={handleClearClick}
-						disabled={!uploadInfo}
-					>
-						Clear data
-					</button>
-				</div>
-				<p className="label">Upload your monthly bank/account statements</p>
-				{uploadError && <div className="alert alert-error">{uploadError}</div>}
-			</fieldset>
-			{uploadInfo && uploadInfo.taggedTransactions?.length > 0 && (
-				<div className="p-3 w-full">
-					<h2 className="text-xl xl:text-2xl font-bold mb-2 tabular-nums">
-						Statement Date:{" "}
-						{toLocaleDateString(uploadInfo.statementInfo.statementDate)}
-					</h2>
-					<UploadViewer
-						fileUploadRes={uploadInfo}
-						usersRes={usersRes}
-						userId={user.id}
-						tagData={tagData}
-						companies={companyData}
-					/>
-				</div>
-			)}
+		<div className="w-full max-w-5xl mx-auto">
+			<div className="flex flex-col gap-4">
+				{!uploadInfo ? (
+					<div className="card card-border bg-base-100">
+						<div className="card-body flex flex-col items-center text-center">
+							<h1 className="card-title">Upload Statement</h1>
+							<p className="text-sm text-base-content/60 max-w-md">
+								Drag a PDF bank/broker statement here. We'll parse transactions,
+								suggest tags, and let you review before saving.
+							</p>
+							<div className="mt-4 w-full max-w-xs">
+								<input
+									type="file"
+									className="file-input file-input-bordered file-input-primary w-full"
+									accept=".pdf"
+									onChange={handleFileStatementUploadInput}
+									disabled={isUploading}
+								/>
+							</div>
+							{isUploading && (
+								<div className="mt-2 flex items-center justify-center gap-2 text-sm text-base-content/70">
+									<span className="loading loading-spinner loading-sm" />
+									<span>Parsing...</span>
+								</div>
+							)}
+							{uploadError && (
+								<DismissableAlert
+									message={uploadError}
+									type="error"
+									onDismiss={() => setUploadError("")}
+								/>
+							)}
+						</div>
+					</div>
+				) : (
+					<>
+						<div className="card card-border bg-base-100">
+							<div className="card-body">
+								<div className="flex flex-wrap items-center gap-3 text-sm">
+									<span className="badge badge-primary">
+										{uploadInfo.statementType}
+									</span>
+									<span className="font-medium">
+										{companyData.find((c) => c.id === uploadInfo.companyId)
+											?.name ?? "Unknown"}
+									</span>
+									<span className="text-base-content/50">•</span>
+									<time>
+										{toLocaleDateString(uploadInfo.statementInfo.statementDate)}
+									</time>
+									<span className="text-base-content/50">•</span>
+									<span>
+										{uploadInfo.taggedTransactions.reduce(
+											(sum, txns) => sum + txns.length,
+											0,
+										)}{" "}
+										transactions
+									</span>
+									{uploadInfo.portfolio.some((h) => h.length > 0) && (
+										<>
+											<span className="text-base-content/50">•</span>
+											<span>
+												{uploadInfo.portfolio.reduce(
+													(sum, h) => sum + h.length,
+													0,
+												)}{" "}
+												holdings
+											</span>
+										</>
+									)}
+									<span className="ml-auto badge badge-outline">
+										{
+											uploadInfo.statementInfo.statementOwnerIds.filter(
+												(id) => id === undefined,
+											).length
+										}{" "}
+										unlinked
+									</span>
+								</div>
+								<div className="card-actions justify-end mt-4">
+									<button
+										type="button"
+										className="btn btn-ghost btn-sm"
+										onClick={handleClearClick}
+									>
+										Start over
+									</button>
+								</div>
+							</div>
+						</div>
+						<UploadViewer
+							fileUploadRes={uploadInfo}
+							usersRes={usersRes}
+							userId={user.id}
+							tagData={tagData}
+							companies={companyData}
+						/>
+					</>
+				)}
+			</div>
 		</div>
 	);
 }
