@@ -99,7 +99,7 @@ const SECURITY_TYPES: Record<string, SecurityType> = {
 	FUND: "managedFund",
 };
 
-type Anchor = { label: string; x: number };
+type Anchor = { label: string; x: number; right: number };
 
 type ParsedRow = {
 	cells: Record<string, string>;
@@ -244,19 +244,25 @@ const buildAnchors = (block: MuPdfStructuredTextBlock): Anchor[] => {
 	}
 	return groups.map((group) => ({
 		x: group.x,
+		right: Math.max(...group.lines.map((line) => line.x + line.bbox.w)),
 		label: joinLines(
 			group.lines.sort((a, b) => a.y - b.y).map((line) => line.text),
 		),
 	}));
 };
 
-const nearestAnchor = (anchors: Anchor[], x: number) => {
+// Header labels are left-aligned while numeric cells are right-aligned, so a
+// value matches whichever edge of the header cell it lines up with.
+const nearestAnchor = (anchors: Anchor[], line: MuPdfStructuredLine) => {
+	const right = line.x + line.bbox.w;
 	let best = anchors[0];
 	if (!best) {
 		return undefined;
 	}
+	const distance = (anchor: Anchor) =>
+		Math.min(Math.abs(anchor.x - line.x), Math.abs(anchor.right - right));
 	for (const anchor of anchors) {
-		if (Math.abs(anchor.x - x) < Math.abs(best.x - x)) {
+		if (distance(anchor) < distance(best)) {
 			best = anchor;
 		}
 	}
@@ -273,7 +279,7 @@ const mapRow = (block: MuPdfStructuredTextBlock, anchors: Anchor[]) => {
 			labelLines.push(line);
 			continue;
 		}
-		const anchor = nearestAnchor(anchors, line.x);
+		const anchor = nearestAnchor(anchors, line);
 		if (!anchor) {
 			continue;
 		}

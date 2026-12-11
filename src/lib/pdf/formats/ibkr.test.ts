@@ -125,6 +125,20 @@ describe("pdf: Interactive Brokers statement", () => {
 		expect(data.portfolioValue).toBe(1974.64);
 	});
 
+	test("2023 September residual forex sale", async () => {
+		// The forex header omits "C. Price", so Proceeds and Comm in SGD sit
+		// only 29pt apart; this row used to be dropped, breaking cash reconcile.
+		const data = await parse("./test-files/ibkr-reconcile-err-2.pdf");
+
+		expect(data.statementDate.startsWith("2023-09-30")).toBe(true);
+		expect(findTransaction(data, "USD.SGD Sell -0.1", "SGD")).toMatchObject({
+			amount: 0.14,
+		});
+		expect(findTransaction(data, "USD.SGD Sell -0.1", "USD")).toMatchObject({
+			amount: -0.1,
+		});
+	});
+
 	test("2024 September transfer", async () => {
 		const data = await parse("./test-files/ibkr-transfer.pdf");
 
