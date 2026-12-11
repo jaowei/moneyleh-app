@@ -62,19 +62,12 @@ interface TransactionViewerTabContentProps {
 
 interface TransactionsTableProps {
 	transactions: FileUploadRes["taggedTransactions"][0];
-	holdings: FileUploadRes["portfolio"][0];
-	statementInfo: Omit<FileUploadRes["statementInfo"], "statementOwnerIds"> & {
-		statementOwnershipId: number | null | undefined;
-	};
-	accountInfo?: FileUploadRes["accountInfo"][0];
-	cardInfo?: FileUploadRes["cardInfo"][0];
+	setTransactions: Dispatch<
+		SetStateAction<FileUploadRes["taggedTransactions"][0]>
+	>;
 	tagData: Tag[];
-	saveDisabled: boolean;
-	companyId: number;
 	usersRes: UsersResponse;
-	onSaveSuccess?: () => void;
-	saveLabel?: string;
-	hideActionBar?: boolean;
+	saved: boolean;
 }
 
 interface TransactionRowProps {
@@ -184,26 +177,14 @@ const TransactionViewerRow = ({
 
 const TransactionViewerTable = ({
 	transactions,
-	holdings,
-	statementInfo,
-	accountInfo,
-	cardInfo,
+	setTransactions,
 	tagData,
-	saveDisabled,
-	companyId,
 	usersRes,
-	onSaveSuccess,
-	saveLabel: saveLabelProp,
-	hideActionBar,
+	saved,
 }: TransactionsTableProps) => {
-	const { user } = useAuth();
-	const [editableTransactions, setEditableTransactions] =
-		useState(transactions);
 	const [selectState, setSelectState] = useState(
 		Array(transactions.length).fill(false),
 	);
-	const { requestSuccess, error, onSuccess, onError, reset } =
-		useRequestState();
 	const {
 		tagModalRef,
 		selectedTags,
@@ -223,72 +204,14 @@ const TransactionViewerTable = ({
 		handleSplitEditorOpen,
 	} = useTransactionSplitModal();
 
-	const userId = user?.id;
-	const name =
-		transactions[0]?.accountName ||
-		accountInfo?.accountName ||
-		cardInfo?.cardName;
 	const hasMultiSelect = selectState.some((val) => val === true);
 	const allSelected =
 		selectState.length > 0 && selectState.every((val) => val === true);
 	const someSelected = hasMultiSelect && !allSelected;
-	const hasAnythingToSave =
-		editableTransactions.length > 0 || holdings.length > 0;
-	const holdingsIncomplete = hasIncompleteHolding(holdings);
-	const saveLabel =
-		saveLabelProp ??
-		(holdings.length
-			? editableTransactions.length > 0
-				? `Save holdings and transactions for ${name}`
-				: `Save holdings for ${name}`
-			: `Save transactions for ${name}`);
-
-	const handleSaveTransactionsClick = async () => {
-		if (!statementInfo.statementOwnershipId) throw new Error();
-		reset();
-		const accountId = accountInfo?.accountId;
-		const cardId = cardInfo?.cardId;
-		try {
-			const res = await backendRouteClient.api.transaction.$post({
-				json: {
-					// Every txn in a tab belongs to the tab's account/card. Fill the
-					// id in when linking happened after parsing, otherwise validation
-					// rejects rows with neither accountId nor cardId.
-					transactions: editableTransactions.map((txn) => ({
-						...txn,
-						...(accountId ? { accountId } : {}),
-						...(cardId ? { cardId } : {}),
-					})),
-					// Broker statements persist the parsed portfolio alongside
-					// any money movements. Empty for card and account statements.
-					holdings,
-					statementInfo: {
-						...statementInfo,
-						statementOwnershipId: statementInfo.statementOwnershipId,
-					},
-					cardInfo,
-					accountInfo,
-					companyId,
-					userId,
-				},
-			});
-			if (!res.ok) {
-				onError(await res.text());
-			} else {
-				onSaveSuccess?.();
-				onSuccess();
-			}
-		} catch (e) {
-			onError(e);
-		}
-	};
-	if (!userId) {
-		return <div>Please sign in again</div>;
-	}
 
 	const handleTagChange = (selectedTags: UiTag[]) => {
 		const isAppending = baseTags.size > 0;
-		setEditableTransactions((existing) =>
+		setTransactions((existing) =>
 			existing.map((txn, idx) => {
 				if (indexsEditing.includes(idx)) {
 					return {
@@ -306,7 +229,7 @@ const TransactionViewerTable = ({
 	};
 
 	const handleSplitChange = (newShare?: TransactionSplitUI) => {
-		setEditableTransactions((existing) =>
+		setTransactions((existing) =>
 			existing.map((txn, idx) => {
 				if (txnSplitIdx.includes(idx)) {
 					return {
@@ -333,7 +256,7 @@ const TransactionViewerTable = ({
 	};
 
 	const handleSelectAllChange = (e: ChangeEvent<HTMLInputElement>) => {
-		setSelectState(Array(editableTransactions.length).fill(e.target.checked));
+		setSelectState(Array(transactions.length).fill(e.target.checked));
 	};
 
 	const getMultiSelectIdxs = () => {
@@ -349,7 +272,7 @@ const TransactionViewerTable = ({
 	const handleMultiSelectTagPickerOpen = () => {
 		const selectedIdxs = getMultiSelectIdxs();
 		const originalTagsByIdx = new Map(
-			selectedIdxs.map((idx) => [idx, editableTransactions[idx].tags]),
+			selectedIdxs.map((idx) => [idx, transactions[idx].tags]),
 		);
 		handleTagEditorOpen([], selectedIdxs, originalTagsByIdx);
 	};
@@ -375,43 +298,16 @@ const TransactionViewerTable = ({
 
 	return (
 		<div className="flex flex-col w-full h-full items-center justify-center gap-4 pt-2">
-			{!hideActionBar && (
+			{hasMultiSelect && (
 				<div className="flex flex-col items-center sticky top-0 bg-base-100 z-10 w-full py-2 shadow gap-2">
-					<button
-						type="button"
-						className="btn btn-primary btn-sm xl:btn-md "
-						disabled={
-							saveDisabled ||
-							requestSuccess ||
-							!hasAnythingToSave ||
-							holdingsIncomplete
-						}
-						onClick={handleSaveTransactionsClick}
-					>
-						{saveLabel}
-					</button>
-					{holdingsIncomplete && (
-						<div role="alert" className="alert alert-warning py-2">
-							<span>Give every holding an instrument name before saving.</span>
-						</div>
-					)}
-					{error && (
-						<div role="alert" className="alert alert-error">
-							<span>{error}</span>
-						</div>
-					)}
-					{hasMultiSelect && (
-						<div className="flex flex-col gap-2 items-center">
-							<div className="flex flex-row gap-3 items-center">
-								<TagPicker onTagPickerClick={handleMultiSelectTagPickerOpen} />
-								<TransactionSplitButton onClick={handleMultiSelectSplitOpen} />
-							</div>
-							<p className="text-sm text-warning-content">
-								Note: You are in multi-select mode, tag selections will be added
-								to existing tags while split selections will override values
-							</p>
-						</div>
-					)}
+					<div className="flex flex-row gap-3 items-center">
+						<TagPicker onTagPickerClick={handleMultiSelectTagPickerOpen} />
+						<TransactionSplitButton onClick={handleMultiSelectSplitOpen} />
+					</div>
+					<p className="text-sm text-warning-content">
+						Note: You are in multi-select mode, tag selections will be added to
+						existing tags while split selections will override values
+					</p>
 				</div>
 			)}
 			<table className="table table-zebra table-sm table-pin-rows w-full">
@@ -429,7 +325,7 @@ const TransactionViewerTable = ({
 									}
 								}}
 								onChange={handleSelectAllChange}
-								disabled={requestSuccess || !editableTransactions.length}
+								disabled={saved || !transactions.length}
 							/>
 						</th>
 						<th className="w-32">Transaction Date</th>
@@ -441,14 +337,14 @@ const TransactionViewerTable = ({
 					</tr>
 				</thead>
 				<tbody>
-					{editableTransactions.map((t, idx) => {
+					{transactions.map((t, idx) => {
 						return (
 							<TransactionViewerRow
 								key={t.id}
 								transaction={t}
-								setTransactions={setEditableTransactions}
+								setTransactions={setTransactions}
 								transactionIndex={idx}
-								canEdit={!requestSuccess && !hasMultiSelect}
+								canEdit={!saved && !hasMultiSelect}
 								hasSplit={!!transactionSplits.get(idx)}
 								onTagEditorOpen={handleTagEditorOpen}
 								onCheckboxChange={handleRowCheckboxChange}
@@ -491,9 +387,14 @@ const TabContent = ({
 	const { statementInfo, accountInfo, cardInfo, companyId } = fileUploadRes;
 
 	const [saved, setSaved] = useState(isSaved);
+	const [editableTransactions, setEditableTransactions] =
+		useState(transactions);
 	const [holdingRows, setHoldingRows] = useState(() =>
 		toEditableHoldingRows(fileUploadRes.portfolio[idx] ?? []),
 	);
+	const { user } = useAuth();
+	const { requestSuccess, error, onSuccess, onError, reset } =
+		useRequestState();
 
 	const isBroker = fileUploadRes.statementType === "broker";
 
@@ -508,9 +409,45 @@ const TabContent = ({
 		? { ...cardInfo[idx], cardId: cardInfo[idx].cardId ?? linkedEntityId }
 		: undefined;
 
-	const handleSaveSuccess = () => {
-		setSaved(true);
-		onSaved(idx);
+	const handleSaveTransactionsClick = async () => {
+		if (!statementOwnerId || !user?.id) throw new Error();
+		reset();
+		const accountId = resolvedAccountInfo?.accountId;
+		const cardId = resolvedCardInfo?.cardId;
+		try {
+			const res = await backendRouteClient.api.transaction.$post({
+				json: {
+					// Every txn in a tab belongs to the tab's account/card. Fill the
+					// id in when linking happened after parsing, otherwise validation
+					// rejects rows with neither accountId nor cardId.
+					transactions: editableTransactions.map((txn) => ({
+						...txn,
+						...(accountId ? { accountId } : {}),
+						...(cardId ? { cardId } : {}),
+					})),
+					// Broker statements persist the parsed portfolio alongside
+					// any money movements. Empty for card and account statements.
+					holdings: toHoldingPayload(holdingRows),
+					statementInfo: {
+						statementDate: statementInfo.statementDate,
+						statementOwnershipId: statementOwnerId,
+					},
+					cardInfo: resolvedCardInfo,
+					accountInfo: resolvedAccountInfo,
+					companyId,
+					userId: user.id,
+				},
+			});
+			if (!res.ok) {
+				onError(await res.text());
+			} else {
+				setSaved(true);
+				onSaved(idx);
+				onSuccess();
+			}
+		} catch (e) {
+			onError(e);
+		}
 	};
 
 	const hasHoldings = holdingRows.length > 0;
@@ -540,32 +477,35 @@ const TabContent = ({
 			)}
 			{hasTransactions && (
 				<TransactionViewerTable
-					transactions={transactions}
-					holdings={toHoldingPayload(holdingRows)}
-					statementInfo={{
-						statementDate: statementInfo.statementDate,
-						statementOwnershipId: statementOwnerId,
-					}}
-					accountInfo={resolvedAccountInfo}
-					cardInfo={resolvedCardInfo}
+					transactions={editableTransactions}
+					setTransactions={setEditableTransactions}
 					tagData={tagData}
-					saveDisabled={holdingsIncomplete}
-					companyId={companyId}
 					usersRes={users}
-					onSaveSuccess={handleSaveSuccess}
-					saveLabel={saveLabel}
-					hideActionBar
+					saved={saved}
 				/>
 			)}
 			{/* Single sticky action bar at bottom */}
-			<div className="sticky bottom-0 bg-base-100/95 backdrop-blur-sm py-3 border-t border-base-300 flex justify-end">
+			<div className="sticky bottom-0 bg-base-100/95 backdrop-blur-sm py-3 border-t border-base-300 flex flex-col items-end gap-2">
+				{holdingsIncomplete && (
+					<div role="alert" className="alert alert-warning py-2 w-full">
+						<span>Give every holding an instrument name before saving.</span>
+					</div>
+				)}
+				{error && (
+					<div role="alert" className="alert alert-error w-full">
+						<span>{error}</span>
+					</div>
+				)}
 				<button
 					type="button"
 					className="btn btn-primary btn-sm xl:btn-md"
 					disabled={
-						saved || holdingsIncomplete || (!hasHoldings && !hasTransactions)
+						saved ||
+						requestSuccess ||
+						holdingsIncomplete ||
+						(!hasHoldings && !hasTransactions)
 					}
-					onClick={() => {}}
+					onClick={handleSaveTransactionsClick}
 				>
 					{saved ? "Saved" : saveLabel}
 				</button>
