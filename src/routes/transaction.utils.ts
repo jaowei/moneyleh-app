@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { docTrainerPool } from "..";
 import { user } from "../db/auth-schema";
 import { db } from "../db/db";
@@ -420,70 +421,70 @@ export const getSplitTransactions = async (
 	const relatedUserIds = relatedUsers.map((q) => q.id);
 	appLogger(`${relatedUsers.length} other related users found`);
 
+	const myShares = alias(transactionShares, "my_shares");
+	// `share` is always the current user's share, so the row's percentage and
+	// the amount it owes agree for any split ratio. The owed amount still
+	// differs by direction: what I owe, versus what the others owe me.
 	const splitTxnColumns = {
 		id: transactions.id,
 		user: transactions.userId,
 		transactionDate: transactions.transactionDate,
 		description: transactions.description,
+		currency: transactions.currency,
 		transactionAmount: transactions.amount,
-		share: transactionShares.share,
+		share: myShares.share,
+	};
+	const toPayColumns = {
+		...splitTxnColumns,
 		// credit card transactions are credits i.e. negative
-		amountOwed: sql<number>`(100 - ${transactionShares.share})/100 * abs(${transactions.amount})`,
+		amountOwed: sql<number>`${myShares.share}/100 * abs(${transactions.amount})`,
+	};
+	const toReceiveColumns = {
+		...splitTxnColumns,
+		// shortcut: what others owe me is the remainder of my share, true while
+		// the split UI only creates pairwise splits that sum to 100. Sum the
+		// other participants' rows if splitting with more than two people.
+		amountOwed: sql<number>`(100 - ${myShares.share})/100 * abs(${transactions.amount})`,
 	};
 
-	const toPayFilter = and(
-		inArray(transactionShares.transactionId, sharedTxnIds),
-		inArray(transactionShares.userId, relatedUserIds),
-		ne(transactions.userId, userId),
-	);
-	const toReceiveFilter = and(
-		eq(transactions.userId, userId),
-		eq(transactionShares.userId, userId),
+	const sharedTxnFilter = inArray(transactions.id, sharedTxnIds);
+	const toPayFilter = and(sharedTxnFilter, ne(transactions.userId, userId));
+	const toReceiveFilter = and(sharedTxnFilter, eq(transactions.userId, userId));
+	const myShareJoin = and(
+		eq(myShares.transactionId, transactions.id),
+		eq(myShares.userId, userId),
 	);
 
 	appLogger(`Getting transactions to pay`);
 	const txnToPayQuery = db
-		.select(splitTxnColumns)
-		.from(transactionShares)
-		.innerJoin(
-			transactions,
-			eq(transactionShares.transactionId, transactions.id),
-		)
+		.select(toPayColumns)
+		.from(transactions)
+		.innerJoin(myShares, myShareJoin)
 		.where(toPayFilter);
 
 	const countToPay = () =>
 		db
 			.select({ value: count() })
-			.from(transactionShares)
-			.innerJoin(
-				transactions,
-				eq(transactionShares.transactionId, transactions.id),
-			)
+			.from(transactions)
+			.innerJoin(myShares, myShareJoin)
 			.where(toPayFilter);
 
 	appLogger(`Getting transactions to receive`);
 	const txnToReceiveQuery = db
-		.select(splitTxnColumns)
+		.select(toReceiveColumns)
 		.from(transactions)
-		.leftJoin(
-			transactionShares,
-			eq(transactionShares.transactionId, transactions.id),
-		)
-		.where(toReceiveFilter)
-		.orderBy();
+		.innerJoin(myShares, myShareJoin)
+		.where(toReceiveFilter);
 
 	const countToReceive = () =>
 		db
 			.select({ value: count() })
 			.from(transactions)
-			.leftJoin(
-				transactionShares,
-				eq(transactionShares.transactionId, transactions.id),
-			)
+			.innerJoin(myShares, myShareJoin)
 			.where(toReceiveFilter);
 
-	let txnsToPay = [];
-	let txnsToReceive = [];
+	let txnsToPay: SplitTxnRow[] = [];
+	let txnsToReceive: SplitTxnRow[] = [];
 	let totalTransactionsToPay = 0;
 	let totalTransactionsToReceive = 0;
 
@@ -516,16 +517,218 @@ export const getSplitTransactions = async (
 		totalTransactionsToReceive = txnsToReceive.length;
 	}
 
-	const txnToPayByUser = relatedUserIds.map((userId) => {
-		return txnsToPay.filter((txn) => txn.user === userId);
+	const txnToPayByUser = relatedUserIds.map((relatedUserId) => {
+		return txnsToPay.filter((txn) => txn.user === relatedUserId);
 	});
+	const [payWithTags, receiveWithTags, ...payByUserWithTags] =
+		await Promise.all([
+			attachTags(txnsToPay),
+			attachTags(txnsToReceive),
+			...txnToPayByUser.map((rows) => attachTags(rows)),
+		]);
 
 	return {
-		transactionsToPayByUser: txnToPayByUser,
-		transactionsToReceive: txnsToReceive,
+		transactionsToPayByUser: payByUserWithTags,
+		transactionsToReceive: receiveWithTags,
 		relatedUsers,
-		transactionsToPay: txnsToPay,
+		transactionsToPay: payWithTags,
 		totalTransactionsToPay,
 		totalTransactionsToReceive,
 	};
+};
+
+type SplitTxnRow = {
+	id: number;
+	user: string;
+	transactionDate: string;
+	description: string;
+	currency: string;
+	transactionAmount: number;
+	share: number;
+	amountOwed: number;
+};
+
+export type SplitTransaction = SplitTxnRow & {
+	tags: { id: number; description: string }[];
+};
+
+const attachTags = async (rows: SplitTxnRow[]): Promise<SplitTransaction[]> => {
+	const transactionIds = rows.map((row) => row.id);
+	if (!transactionIds.length) {
+		return rows.map((row) => ({ ...row, tags: [] }));
+	}
+	const tagRows = await db
+		.select({
+			transactionId: transactionTags.transactionId,
+			id: tagsDb.id,
+			description: tagsDb.description,
+		})
+		.from(transactionTags)
+		.innerJoin(tagsDb, eq(tagsDb.id, transactionTags.tagId))
+		.where(inArray(transactionTags.transactionId, transactionIds));
+	return rows.map((row) => {
+		return {
+			...row,
+			tags: tagRows
+				.filter((tag) => tag.transactionId === row.id)
+				.map(({ id, description }) => ({ id, description })),
+		};
+	});
+};
+
+export type SplitBalance = {
+	user: { id: string; name: string };
+	currency: string;
+	youOwe: number;
+	theyOwe: number;
+};
+
+/**
+ * Net position per household member, per currency. A transaction is a balance
+ * with its payer: the payer is owed the other participants' shares, and each
+ * participant owes the payer their own share.
+ */
+export const getSplitBalances = async (userId: string) => {
+	const myShares = alias(transactionShares, "my_shares");
+	const mySharedTxnIds = db
+		.select({ transactionId: transactionShares.transactionId })
+		.from(transactionShares)
+		.where(eq(transactionShares.userId, userId));
+
+	const [theyOweRows, youOweRows] = await Promise.all([
+		db
+			.select({
+				userId: transactionShares.userId,
+				share: transactionShares.share,
+				amount: transactions.amount,
+				currency: transactions.currency,
+			})
+			.from(transactionShares)
+			.innerJoin(
+				transactions,
+				eq(transactions.id, transactionShares.transactionId),
+			)
+			.where(
+				and(
+					eq(transactions.userId, userId),
+					ne(transactionShares.userId, userId),
+					inArray(transactions.id, mySharedTxnIds),
+				),
+			),
+		db
+			.select({
+				userId: transactions.userId,
+				share: myShares.share,
+				amount: transactions.amount,
+				currency: transactions.currency,
+			})
+			.from(transactions)
+			.innerJoin(
+				myShares,
+				and(
+					eq(myShares.transactionId, transactions.id),
+					eq(myShares.userId, userId),
+				),
+			)
+			.where(ne(transactions.userId, userId)),
+	]);
+
+	const balances = new Map<string, SplitBalance>();
+	const add = (
+		otherUserId: string,
+		currency: string,
+		field: "youOwe" | "theyOwe",
+		amount: number,
+	) => {
+		const key = `${otherUserId}|${currency}`;
+		const balance = balances.get(key) ?? {
+			user: { id: otherUserId, name: "" },
+			currency,
+			youOwe: 0,
+			theyOwe: 0,
+		};
+		balance[field] += amount;
+		balances.set(key, balance);
+	};
+	for (const row of theyOweRows) {
+		add(
+			row.userId,
+			row.currency,
+			"theyOwe",
+			(row.share / 100) * Math.abs(row.amount),
+		);
+	}
+	for (const row of youOweRows) {
+		add(
+			row.userId,
+			row.currency,
+			"youOwe",
+			(row.share / 100) * Math.abs(row.amount),
+		);
+	}
+
+	if (!balances.size) {
+		return [];
+	}
+	const otherUserIds = [
+		...new Set([...balances.values()].map((b) => b.user.id)),
+	];
+	const otherUsers = await db
+		.select({ id: user.id, name: user.name })
+		.from(user)
+		.where(inArray(user.id, otherUserIds));
+	const nameById = new Map(otherUsers.map((u) => [u.id, u.name]));
+	return [...balances.values()]
+		.map((balance) => {
+			return {
+				...balance,
+				user: {
+					id: balance.user.id,
+					name: nameById.get(balance.user.id) ?? "Unknown user",
+				},
+			};
+		})
+		.sort(
+			(a, b) =>
+				a.currency.localeCompare(b.currency) ||
+				a.user.name.localeCompare(b.user.name),
+		);
+};
+
+export type SplitTagTotal = {
+	tag: { id: number; description: string };
+	currency: string;
+	count: number;
+	total: number;
+	yourShare: number;
+};
+
+/** Tag breakdown of the transactions the user splits, most split first. */
+export const getSplitTagTotals = async (userId: string, limit = 10) => {
+	const myShares = alias(transactionShares, "my_shares");
+	const rows = await db
+		.select({
+			tagId: tagsDb.id,
+			description: tagsDb.description,
+			currency: transactions.currency,
+			count: count(),
+			total: sql<number>`sum(abs(${transactions.amount}))`,
+			yourShare: sql<number>`sum(${myShares.share}/100 * abs(${transactions.amount}))`,
+		})
+		.from(transactionTags)
+		.innerJoin(tagsDb, eq(tagsDb.id, transactionTags.tagId))
+		.innerJoin(transactions, eq(transactions.id, transactionTags.transactionId))
+		.innerJoin(
+			myShares,
+			and(
+				eq(myShares.transactionId, transactions.id),
+				eq(myShares.userId, userId),
+			),
+		)
+		.groupBy(tagsDb.id, transactions.currency)
+		.orderBy(desc(count()), tagsDb.description)
+		.limit(limit);
+	return rows.map(({ tagId, description, ...total }) => {
+		return { tag: { id: tagId, description }, ...total };
+	});
 };

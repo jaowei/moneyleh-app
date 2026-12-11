@@ -4,6 +4,7 @@ import {
 	beforeAll,
 	describe,
 	expect,
+	jest,
 	test,
 } from "bun:test";
 import { and, eq, inArray, like, or } from "drizzle-orm";
@@ -27,6 +28,7 @@ import {
 	userCards,
 } from "../db/schema.ts";
 import app from "../index.ts";
+import { auth } from "../lib/auth.ts";
 import {
 	getTestUserDetails,
 	jsonHeader,
@@ -37,6 +39,15 @@ import type {
 	PatchTransactionPayload,
 	PostTransactionPayload,
 } from "./transaction.ts";
+
+const getSessionSpy = jest.spyOn(auth.api, "getSession");
+
+const mockSession = (userId: string) => {
+	getSessionSpy.mockResolvedValue({
+		user: { id: userId },
+		session: { id: "test-session", userId },
+	} as never);
+};
 
 describe("/api/transaction", () => {
 	db.run("PRAGMA busy_timeout = 5000;");
@@ -1334,12 +1345,31 @@ describe("/api/transaction", () => {
 	});
 
 	describe("get splits", () => {
+		const splitTagName = `split-tag-${Date.now()}`;
+		let splitTagId = 0;
+
 		beforeAll(async () => {
 			await db.insert(user).values(testUser2).onConflictDoNothing();
 			await db
 				.insert(user)
 				.values(getTestUserDetails("3"))
 				.onConflictDoNothing();
+			const [splitTag] = await db
+				.insert(tags)
+				.values({ description: splitTagName })
+				.onConflictDoNothing()
+				.returning();
+			if (splitTag) {
+				splitTagId = splitTag.id;
+			} else {
+				const [existing] = await db
+					.select()
+					.from(tags)
+					.where(eq(tags.description, splitTagName));
+				if (!existing) throw new Error("Could not create split tag");
+				splitTagId = existing.id;
+			}
+			mockSession(testUser.id);
 		});
 		afterAll(async () => {
 			const txns = await db
@@ -1355,10 +1385,15 @@ describe("/api/transaction", () => {
 			const txnIds = txns.map((t) => t.id);
 			if (txnIds.length) {
 				await db
+					.delete(transactionTags)
+					.where(inArray(transactionTags.transactionId, txnIds));
+				await db
 					.delete(transactionShares)
 					.where(inArray(transactionShares.transactionId, txnIds));
 			}
 			await db.delete(transactions).where(inArray(transactions.id, txnIds));
+			await db.delete(tags).where(eq(tags.id, splitTagId));
+			getSessionSpy.mockRestore();
 		});
 
 		test("returns splits for a user", async () => {
@@ -1424,6 +1459,9 @@ describe("/api/transaction", () => {
 				{ transactionId: txnIdUser3, userId: testUser3.id, share: 60 },
 				{ transactionId: txnIdUser3, userId: testUser.id, share: 40 },
 			]);
+			await db
+				.insert(transactionTags)
+				.values({ transactionId: txnIdUser2, tagId: splitTagId });
 
 			const res = await app.request(
 				`/api/transaction/split/${testUser.id}/summary`,
@@ -1434,9 +1472,27 @@ describe("/api/transaction", () => {
 
 			expect(res.status).toBe(200);
 			const body: any = await res.json();
-			expect(body.userDetails).toBeArrayOfSize(2);
-			expect(body.totalAmountToPay).toBe(100);
-			expect(body.totalAmountToReceive).toBe(120);
+			// testUser2 paid two transactions: 200 and 100. Their shares are 40%,
+			// so they owe 80 + 40; the test user owes 60% of the 100 they paid.
+			const user2Balance = body.balances.find(
+				(b: any) => b.user.id === testUser2.id,
+			);
+			expect(user2Balance.currency).toBe("SGD");
+			expect(user2Balance.theyOwe).toBeCloseTo(120);
+			expect(user2Balance.youOwe).toBeCloseTo(60);
+			// testUser3 paid 100, the test user's share is 40%.
+			const user3Balance = body.balances.find(
+				(b: any) => b.user.id === testUser3.id,
+			);
+			expect(user3Balance.theyOwe).toBeCloseTo(0);
+			expect(user3Balance.youOwe).toBeCloseTo(40);
+			expect(body.balances).toBeArrayOfSize(2);
+
+			const taggedTotal = body.byTag.find((t: any) => t.tag.id === splitTagId);
+			expect(taggedTotal.currency).toBe("SGD");
+			expect(taggedTotal.count).toBe(1);
+			expect(taggedTotal.total).toBeCloseTo(100);
+			expect(taggedTotal.yourShare).toBeCloseTo(60);
 
 			const paginatedRes = await app.request(
 				`/api/transaction/split/${testUser.id}/transactions?offset=0&limit=1`,
@@ -1454,6 +1510,36 @@ describe("/api/transaction", () => {
 			expect(totalToPayRows).toBe(1);
 			expect(paginatedBody.totalTransactionsToPay).toBe(2);
 			expect(paginatedBody.totalTransactionsToReceive).toBe(2);
+
+			// Rows carry the current user's share in both directions.
+			const receiveRow = paginatedBody.transactionsToReceive[0];
+			expect(receiveRow.share).toBe(60);
+			expect(receiveRow.currency).toBe("SGD");
+			expect(receiveRow.tags).toBeArray();
+		});
+
+		test("returns empty balances when nothing is split", async () => {
+			const userId = "user-with-no-splits";
+			mockSession(userId);
+			const res = await app.request(`/api/transaction/split/${userId}/summary`);
+			expect(res.status).toBe(200);
+			const body: any = await res.json();
+			expect(body.balances).toEqual([]);
+			expect(body.byTag).toEqual([]);
+		});
+
+		test("only the signed-in user can read their splits", async () => {
+			getSessionSpy.mockResolvedValue(null as never);
+			const unauthorised = await app.request(
+				`/api/transaction/split/${testUser.id}/summary`,
+			);
+			expect(unauthorised.status).toBe(401);
+
+			mockSession(testUser2.id);
+			const forbidden = await app.request(
+				`/api/transaction/split/${testUser.id}/transactions?offset=0&limit=1`,
+			);
+			expect(forbidden.status).toBe(403);
 		});
 	});
 });

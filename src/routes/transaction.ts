@@ -30,9 +30,15 @@ import { appLogger } from "../lib/logger.ts";
 import { zodValidator } from "../lib/middleware/zod-validator.ts";
 import { persistHoldings } from "./holdings.utils.ts";
 import { paginationZ, refineAccountOrCardId } from "./route.types.ts";
-import { deleteTransactions, findUserOrThrow } from "./route.utils.ts";
+import {
+	assertSelfAccess,
+	deleteTransactions,
+	findUserOrThrow,
+} from "./route.utils.ts";
 import {
 	assignEntityToUser,
+	getSplitBalances,
+	getSplitTagTotals,
 	getSplitTransactions,
 	insertStatementRow,
 	insertStatementTransactions,
@@ -682,30 +688,21 @@ export const transactionRoute = new Hono()
 	})
 	.get("/split/:userId/summary", async (c) => {
 		const { userId } = c.req.param();
+		await assertSelfAccess(c.req.raw.headers, userId);
 
-		const { transactionsToPay, transactionsToReceive, relatedUsers } =
-			await getSplitTransactions(userId);
+		const [balances, byTag] = await Promise.all([
+			getSplitBalances(userId),
+			getSplitTagTotals(userId),
+		]);
 
-		const totalAmountToPay = transactionsToPay.reduce(
-			(prev, curr) => prev + curr.amountOwed,
-			0,
-		);
-		const totalAmountToReceive = transactionsToReceive.reduce(
-			(prev, curr) => prev + curr.amountOwed,
-			0,
-		);
-
-		return c.json({
-			userDetails: relatedUsers,
-			totalAmountToPay,
-			totalAmountToReceive,
-		});
+		return c.json({ balances, byTag });
 	})
 	.get(
 		"/split/:userId/transactions",
 		zodValidator("query", paginationZ),
 		async (c) => {
 			const { userId } = c.req.param();
+			await assertSelfAccess(c.req.raw.headers, userId);
 			const { offset, limit } = c.req.valid("query");
 
 			const {
