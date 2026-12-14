@@ -91,13 +91,13 @@ export const EditableCell = ({
 	const getFieldTdClasses = () => {
 		switch (field) {
 			case "description":
-				return "min-w-[280px] max-w-xl";
+				return "min-w-[240px] xl:min-w-[400px]";
 			case "currency":
 				return "w-16 text-center";
 			case "amount":
-				return "w-28 text-right";
+				return "w-24 xl:w-28 text-right";
 			case "transactionDate":
-				return "w-32";
+				return "w-24 xl:w-32";
 			default:
 				return "";
 		}

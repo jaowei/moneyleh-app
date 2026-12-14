@@ -92,7 +92,7 @@ function RouteComponent() {
 	};
 
 	return (
-		<div className="w-full max-w-5xl mx-auto">
+		<div className="w-full max-w-7xl mx-auto">
 			<div className="flex flex-col gap-4">
 				{!uploadInfo ? (
 					<div className="card card-border bg-base-100">
