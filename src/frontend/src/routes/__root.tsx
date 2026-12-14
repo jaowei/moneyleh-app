@@ -12,13 +12,16 @@ interface RouterContext {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
 	component: () => (
-		<div>
-			<div className="navbar h-[8vh] p-0 bg-base-100 border-b border-base-300 min-h-0">
-				<div className="navbar-start">
+		<div className="flex h-screen flex-col overflow-hidden">
+			<div className="navbar h-16 shrink-0 p-0 bg-base-100 border-b border-base-300 min-h-0">
+				<nav
+					aria-label="Main"
+					className="navbar-start w-auto flex-1 gap-2 overflow-hidden"
+				>
 					<Link to="/" className="btn btn-ghost text-xl">
 						MoneyLeh
 					</Link>
-					<ul className="menu menu-horizontal px-1">
+					<ul className="menu menu-horizontal flex-nowrap px-1">
 						<li>
 							<Link to="/dashboard" activeProps={{ className: "font-bold" }}>
 								Dashboard
@@ -44,11 +47,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 							</Link>
 						</li>
 					</ul>
-				</div>
+				</nav>
 			</div>
-			<div className="h-[92vh]">
+			<main className="flex-1 min-h-0">
 				<Outlet />
-			</div>
+			</main>
 			<TanStackRouterDevtools />
 		</div>
 	),

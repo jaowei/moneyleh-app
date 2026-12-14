@@ -66,7 +66,7 @@ function LoginComponent() {
 	const formType = isSignUp ? "Sign Up" : "Login";
 
 	return (
-		<div className="min-h-screen flex items-center justify-center">
+		<div className="flex h-full items-center justify-center">
 			<form
 				action={handleSubmit}
 				className="max-w-md w-full space-y-4 p-6 border rounded-lg"

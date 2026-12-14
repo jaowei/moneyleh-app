@@ -40,6 +40,9 @@ export const AccountCardTransactionRow = ({
 	onActionSuccess,
 }: TransactionRowProps) => {
 	const [editRow, setEditRow] = useState(false);
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	// Values to restore when the user cancels an edit.
+	const [editSnapshot, setEditSnapshot] = useState<Transaction | null>(null);
 	const router = useRouter();
 
 	const handleTagChange = (selectedTags: UiTag[]) => {
@@ -69,6 +72,7 @@ export const AccountCardTransactionRow = ({
 		);
 	};
 	const handleEditClick = () => {
+		setEditSnapshot({ ...transaction });
 		setEditRow(true);
 	};
 	const handleSaveRowClick = async () => {
@@ -82,6 +86,7 @@ export const AccountCardTransactionRow = ({
 			if (res.ok) {
 				router.invalidate();
 				setEditRow(false);
+				setEditSnapshot(null);
 				onActionSuccess(`Row edited!`);
 			} else {
 				const errText = await res.text();
@@ -90,6 +95,17 @@ export const AccountCardTransactionRow = ({
 		} catch (error) {
 			onActionError(`Failed to edit: ${error}`);
 		}
+	};
+	const handleCancelRowClick = () => {
+		if (editSnapshot) {
+			setTransactions((existing) =>
+				existing.map((txn) =>
+					txn.id === editSnapshot.id ? editSnapshot : txn,
+				),
+			);
+		}
+		setEditSnapshot(null);
+		setEditRow(false);
 	};
 	const handleTagPickerClick = () => {
 		onTagEditorOpen(transaction.tags, [transactionIndex]);
@@ -130,6 +146,10 @@ export const AccountCardTransactionRow = ({
 					editing={editRow}
 					type={editableFieldTypes[field]}
 					value={transaction[field]}
+					className={field === "currency" ? "hidden xl:table-cell" : ""}
+					// The currency column is hidden on tablet-width screens,
+					// so the amount carries the code there instead.
+					currency={field === "amount" ? transaction.currency : undefined}
 					onChange={(val) => handleCellChange(val, field)}
 				/>
 			))}
@@ -149,33 +169,70 @@ export const AccountCardTransactionRow = ({
 					forTable
 				/>
 			</td>
-			<td>
-				<div className="flex flex-row gap-2">
-					{editRow ? (
+			{/* No z-index here: daisyUI's pinned <thead> (z-1) must paint over it, or
+			    the header's Actions cell is hidden by the body cells when scrolling. */}
+			<td
+				className={`sticky right-0 border-l border-base-300 ${
+					transactionIndex % 2 === 0 ? "bg-base-100" : "bg-base-200"
+				}`}
+			>
+				{confirmDelete ? (
+					<div className="flex flex-row gap-2">
+						<span className="text-xs">Delete?</span>
 						<button
 							type="button"
-							className="btn btn-xs btn-secondary"
-							onClick={handleSaveRowClick}
+							className="btn btn-xs btn-error"
+							onClick={handleDeleteRowClick}
 						>
-							save
+							yes
 						</button>
-					) : (
 						<button
 							type="button"
-							className="btn btn-xs btn-primary"
-							onClick={handleEditClick}
+							className="btn btn-xs btn-ghost"
+							onClick={() => setConfirmDelete(false)}
 						>
-							edit
+							cancel
 						</button>
-					)}
-					<button
-						type="button"
-						className="btn btn-xs btn-error"
-						onClick={handleDeleteRowClick}
-					>
-						delete
-					</button>
-				</div>
+					</div>
+				) : (
+					<div className="flex flex-row gap-2">
+						{editRow ? (
+							<>
+								<button
+									type="button"
+									className="btn btn-xs btn-secondary"
+									onClick={handleSaveRowClick}
+								>
+									save
+								</button>
+								<button
+									type="button"
+									className="btn btn-xs btn-ghost"
+									onClick={handleCancelRowClick}
+								>
+									cancel
+								</button>
+							</>
+						) : (
+							<button
+								type="button"
+								className="btn btn-xs btn-primary"
+								onClick={handleEditClick}
+							>
+								edit
+							</button>
+						)}
+						{!editRow && (
+							<button
+								type="button"
+								className="btn btn-xs btn-error"
+								onClick={() => setConfirmDelete(true)}
+							>
+								delete
+							</button>
+						)}
+					</div>
+				)}
 			</td>
 		</tr>
 	);

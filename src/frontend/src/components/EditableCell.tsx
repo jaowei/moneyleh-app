@@ -1,6 +1,7 @@
 import { type ChangeEvent, useEffect, useState } from "react";
 import { toDateInputValue, toLocaleDateString } from "../lib/date-utils.ts";
 import type { EditableTransactionField } from "../lib/editable-fields.ts";
+import { currencyFormatter } from "../lib/text-utils.ts";
 
 export type EditableCellType = "text" | "number" | "date";
 
@@ -20,6 +21,8 @@ interface EditableCellProps {
 	className?: string;
 	/** Optional additional className for <input>. */
 	inputClassName?: string;
+	/** Currency code of the row; formats amounts and is shown when the currency column is hidden. */
+	currency?: string;
 }
 
 const inputTypes = {
@@ -43,6 +46,7 @@ export const EditableCell = ({
 	subtle = false,
 	className = "",
 	inputClassName = "",
+	currency,
 }: EditableCellProps) => {
 	const cellType = type ?? (typeof value === "number" ? "number" : "text");
 	// While editing, the input owns its own value so partial input ("12.",
@@ -91,13 +95,13 @@ export const EditableCell = ({
 	const getFieldTdClasses = () => {
 		switch (field) {
 			case "description":
-				return "min-w-[240px] xl:min-w-[400px]";
+				return "min-w-[200px]";
 			case "currency":
 				return "w-16 text-center";
 			case "amount":
-				return "w-24 xl:w-28 text-right";
+				return "w-24 text-right";
 			case "transactionDate":
-				return "w-24 xl:w-32";
+				return "w-24";
 			default:
 				return "";
 		}
@@ -122,7 +126,16 @@ export const EditableCell = ({
 					onChange={handleChange}
 				/>
 			) : (
-				toDisplayValue(value, cellType)
+				<>
+					{field === "amount" && currency
+						? currencyFormatter(Number(value), currency)
+						: toDisplayValue(value, cellType)}
+					{currency && (
+						<span className="ml-1 text-xs text-base-content/60 xl:hidden">
+							{currency}
+						</span>
+					)}
+				</>
 			)}
 		</td>
 	);

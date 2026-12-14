@@ -11,7 +11,7 @@ interface TagTableViewerProps {
 interface TagActionButtonProps {
 	onClick: () => void;
 	tagDescription: string;
-	actionType: "delete" | "add" | "preview" | "readonly";
+	actionType: "delete" | "add" | "preview";
 }
 
 const TagTooltipWrapper = ({
@@ -41,8 +41,6 @@ const TagActionButton = ({
 				return "btn-accent";
 			case "preview":
 				return "btn-warning";
-			case "readonly":
-				return "";
 		}
 	};
 	const getIconElement = () => {
@@ -53,8 +51,6 @@ const TagActionButton = ({
 				return <span className="icon-[material-symbols--add-2-rounded]"></span>;
 			case "preview":
 				return <span className="icon-[iwwa--delete]"></span>;
-			case "readonly":
-				return;
 		}
 	};
 	return (
@@ -62,7 +58,6 @@ const TagActionButton = ({
 			type="button"
 			className={`btn btn-soft ${getStyleTag()} btn-xs`}
 			onClick={onClick}
-			disabled={actionType === "readonly"}
 		>
 			<div className="truncate max-w-24">{tagDescription}</div>
 			{getIconElement()}
@@ -89,11 +84,18 @@ export const TagTableViewer = ({
 		<div className="flex flex-row flex-wrap items-center gap-1">
 			{selectedTags?.map((t) => (
 				<TagTooltipWrapper key={t.id} tagDescription={t.description}>
-					<TagActionButton
-						actionType={canEdit ? "preview" : "readonly"}
-						tagDescription={t.description}
-						onClick={handleTagRemoval(t)}
-					/>
+					{canEdit ? (
+						<TagActionButton
+							actionType="preview"
+							tagDescription={t.description}
+							onClick={handleTagRemoval(t)}
+						/>
+					) : (
+						// Read-only tags are data, not a disabled control.
+						<span className="badge badge-soft badge-xs max-w-24 truncate">
+							{t.description}
+						</span>
+					)}
 				</TagTooltipWrapper>
 			))}
 			{canEdit && onAddTagClick && (

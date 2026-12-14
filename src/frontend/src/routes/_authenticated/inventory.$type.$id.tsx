@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { AccountCardChart } from "../../components/AccountCardChart.tsx";
 import { AccountCardStats } from "../../components/AccountCardStats.tsx";
@@ -18,11 +18,15 @@ import {
 	type TransactionSplitUI,
 } from "../../lib/backend-clients.ts";
 import { getBackendErrorResponse } from "../../lib/error.ts";
-import { capitalise } from "../../lib/text-utils.ts";
 
 export const Route = createFileRoute("/_authenticated/inventory/$type/$id")({
 	component: InventoryDataComponent,
-	loader: async ({ context, params }) => {
+	// The API caps rows at 100; ask for more only when the user asks for more.
+	validateSearch: (search: Record<string, unknown>): { limit: number } => ({
+		limit: Number(search?.limit ?? 100),
+	}),
+	loaderDeps: ({ search: { limit } }) => ({ limit }),
+	loader: async ({ context, params, deps: { limit } }) => {
 		const { auth } = context;
 		if (!auth?.user?.id) {
 			throw new Error();
@@ -37,7 +41,7 @@ export const Route = createFileRoute("/_authenticated/inventory/$type/$id")({
 
 		const res = await backendRouteClient.api.transaction[":userId"].$get({
 			param: { userId: auth.user.id },
-			query: queryParamsId,
+			query: { ...queryParamsId, limit: `${limit}` },
 		});
 
 		if (res.ok) {
@@ -65,6 +69,7 @@ export const Route = createFileRoute("/_authenticated/inventory/$type/$id")({
 function InventoryDataComponent() {
 	const { data, tagData, userId, usersRes } = Route.useLoaderData();
 	const { id, type } = Route.useParams();
+	const { limit } = Route.useSearch();
 	const router = useRouter();
 	const {
 		tagModalRef,
@@ -129,17 +134,30 @@ function InventoryDataComponent() {
 		setRowActionSuccess("");
 	};
 
+	const isCard = type === "card";
+	// Card purchases are stored negative, so the amount still owed is the negated sum.
+	const balances = Object.fromEntries(
+		Object.entries(data.valueByCurrency).map(([currency, value]) => [
+			currency,
+			isCard ? -value : value,
+		]),
+	);
+
 	return (
-		<div className="flex flex-col gap-3 px-6">
-			<div className="text-2xl xl:text-5xl font-bold">
-				{capitalise(type)} name: {data.displayName}
-			</div>
-			<div className="flex flex-row gap-2 xl:gap-5 w-full items-center">
-				<div className="flex flex-col items-center gap-5 ">
+		<div className="flex h-full min-h-0 flex-col gap-3 px-4 pb-3 lg:px-6">
+			{/* The layout already renders this name as the page <h1>. */}
+			<div className="flex w-full shrink-0 flex-col items-start gap-3 lg:flex-row lg:items-center lg:gap-5">
+				<div className="flex w-full flex-col items-center gap-3 lg:w-auto lg:gap-5">
 					<AccountCardStats
 						numTransactions={data.transactionCount}
-						currentBalance={data.valueByCurrency}
+						currentBalance={balances}
 						latestTransactionDate={data.transactions[0]?.transactionDate}
+						balanceLabel={isCard ? "Outstanding" : "Net movement"}
+						balanceHint={
+							isCard
+								? "Sum of the card transactions imported so far — not your bank's billed balance."
+								: "Sum of the transactions imported so far — not your bank balance."
+						}
 					/>
 					<BulkUploadModal
 						accountName={type === "account" ? data.displayName : undefined}
@@ -168,9 +186,12 @@ function InventoryDataComponent() {
 					onDismiss={handleAlertDismiss}
 				/>
 			)}
-			<div className="self-center w-full max-h-[53vh] xl:max-h-[46vh] overflow-auto border rounded-sm border-neutral-content">
-				{data.transactions.length > 0 && (
+			<div className="min-h-0 w-full flex-1 overflow-auto overscroll-contain rounded-sm border border-neutral-content">
+				{data.transactions.length > 0 ? (
 					<table className="table table-zebra table-sm table-pin-rows">
+						<caption className="sr-only">
+							Transactions for {data.displayName}
+						</caption>
 						<EditableTransactionsTableHeader />
 						<tbody>
 							{editableTransactions.map((t, idx) => (
@@ -188,8 +209,36 @@ function InventoryDataComponent() {
 							))}
 						</tbody>
 					</table>
+				) : (
+					<div className="flex h-full flex-col items-center justify-center gap-3 p-10 text-center">
+						<h2 className="text-xl font-semibold">No transactions yet</h2>
+						<p className="max-w-md text-base-content/70">
+							Upload the {type} statement this {type} appears on, or import a
+							CSV of its transactions.
+						</p>
+						<Link to="/inventory/upload" className="btn btn-primary btn-sm">
+							Upload statement
+						</Link>
+					</div>
 				)}
 			</div>
+			{data.transactions.length > 0 && (
+				<div className="flex shrink-0 items-center justify-between gap-2 text-sm text-base-content/70">
+					<span>
+						Showing {data.transactions.length} of {data.transactionCount}{" "}
+						transactions
+					</span>
+					{data.transactionCount > limit && (
+						<Link
+							from={Route.fullPath}
+							search={(prev) => ({ ...prev, limit: prev.limit + 100 })}
+							className="btn btn-xs btn-outline"
+						>
+							Load more
+						</Link>
+					)}
+				</div>
+			)}
 			<TagPickerModal
 				ref={tagModalRef}
 				availableTags={tagData}

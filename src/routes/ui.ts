@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { type AnyColumn, and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import z from "zod";
@@ -399,23 +399,36 @@ export const uiRoute = new Hono()
 				and(eq(cards.id, userCards.cardId), eq(userCards.userId, userId)),
 			);
 
+		// Transactions in different currencies must never be added together.
+		const totalsByCurrency = (
+			column: AnyColumn,
+			entityId: number,
+			ownerId: string,
+		): Record<string, number> =>
+			Object.fromEntries(
+				db
+					.select({
+						currency: transactions.currency,
+						total: sql<number>`sum(${transactions.amount})`,
+					})
+					.from(transactions)
+					.where(and(eq(column, entityId), eq(transactions.userId, ownerId)))
+					.groupBy(transactions.currency)
+					.all()
+					.map((row) => [row.currency, row.total ?? 0]),
+			);
+
 		const userCardRows = allCardRows.filter((row) => row.user_cards);
 
 		const userCardRowsWithAmount = userCardRows.map((row) => {
-			if (!row.user_cards) return { ...row, total: 0 };
-			const queryRes = db
-				.select({ totalAmount: sql<number>`sum(${transactions.amount})` })
-				.from(transactions)
-				.where(
-					and(
-						eq(transactions.cardId, row.user_cards.cardId),
-						eq(transactions.userId, row.user_cards.userId),
-					),
-				)
-				.all();
+			if (!row.user_cards) return { ...row, totals: {} };
 			return {
 				...row,
-				total: queryRes[0]?.totalAmount,
+				totals: totalsByCurrency(
+					transactions.cardId,
+					row.user_cards.cardId,
+					row.user_cards.userId,
+				),
 			};
 		});
 
@@ -433,20 +446,14 @@ export const uiRoute = new Hono()
 
 		const userAccountRows = allAccountRows.filter((row) => row.user_accounts);
 		const userAccountRowsWithAmount = userAccountRows.map((row) => {
-			if (!row.user_accounts) return { ...row, total: 0 };
-			const queryRes = db
-				.select({ totalAmount: sql<number>`sum(${transactions.amount})` })
-				.from(transactions)
-				.where(
-					and(
-						eq(transactions.accountId, row.user_accounts.accountId),
-						eq(transactions.userId, row.user_accounts.userId),
-					),
-				)
-				.all();
+			if (!row.user_accounts) return { ...row, totals: {} };
 			return {
 				...row,
-				total: queryRes[0]?.totalAmount,
+				totals: totalsByCurrency(
+					transactions.accountId,
+					row.user_accounts.accountId,
+					row.user_accounts.userId,
+				),
 			};
 		});
 

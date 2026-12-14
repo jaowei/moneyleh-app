@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import type React from "react";
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
 	AccountCardDialog,
 	type Entities,
@@ -22,6 +23,7 @@ import {
 	uiRouteClient,
 } from "../../lib/backend-clients.ts";
 import { ERROR_MESSAGES, getBackendErrorResponse } from "../../lib/error.ts";
+import { currencyFormatter } from "../../lib/text-utils.ts";
 
 export const Route = createFileRoute("/_authenticated/inventory/")({
 	component: InventoryComponent,
@@ -116,16 +118,20 @@ const AllAccountsList = ({
 			>
 				Add accounts
 			</button>
-			<AccountCardDialog
-				ref={accountsListDialogRef}
-				entityType="account"
-				companyData={companyData}
-				userId={userId}
-				onModalClose={handleModalClose}
-				handleSelection={handleAddAccountClick}
-				entitiesToAdd={filteredAccounts}
-				selectionError={addingError}
-			/>
+			{/* Rendered outside the table header so screen readers do not read the form as a column name. */}
+			{createPortal(
+				<AccountCardDialog
+					ref={accountsListDialogRef}
+					entityType="account"
+					companyData={companyData}
+					userId={userId}
+					onModalClose={handleModalClose}
+					handleSelection={handleAddAccountClick}
+					entitiesToAdd={filteredAccounts}
+					selectionError={addingError}
+				/>,
+				document.body,
+			)}
 		</>
 	);
 };
@@ -192,30 +198,46 @@ const AllCardsList = ({
 			>
 				Add cards
 			</button>
-			<AccountCardDialog
-				ref={cardsListDialogRef}
-				entityType="card"
-				companyData={companyData}
-				userId={userId}
-				onModalClose={handleModalClose}
-				handleSelection={handleAddCardClick}
-				entitiesToAdd={filteredCards}
-				selectionError={addingError}
-			/>
+			{createPortal(
+				<AccountCardDialog
+					ref={cardsListDialogRef}
+					entityType="card"
+					companyData={companyData}
+					userId={userId}
+					onModalClose={handleModalClose}
+					handleSelection={handleAddCardClick}
+					entitiesToAdd={filteredCards}
+					selectionError={addingError}
+				/>,
+				document.body,
+			)}
 		</div>
 	);
 };
 
 const TableRow = ({ children }: { children: React.ReactNode }) => {
-	return <td className="overflow-y-auto">{children}</td>;
+	return <td>{children}</td>;
 };
-const TableRowAmount = ({ children }: { children: number }) => {
-	const amount = new Intl.NumberFormat("en-sg", {
-		style: "currency",
-		currency: "SGD",
-	}).format(children);
+const TableRowAmount = ({
+	totals,
+	negate = false,
+}: {
+	totals: Record<string, number>;
+	/** Card purchases are stored negative; show the amount owed as a positive number. */
+	negate?: boolean;
+}) => {
+	const entries = Object.entries(totals)
+		.map(([currency, value]) => [currency, negate ? -value : value] as const)
+		.sort(([a], [b]) => a.localeCompare(b));
 	return (
-		<td className="overflow-y-auto text-base-content font-bold">{amount}</td>
+		<td className="text-right font-bold tabular-nums">
+			{entries.length === 0 && <span className="opacity-50">—</span>}
+			{entries.map(([currency, value]) => (
+				<div key={currency}>
+					{currency} {currencyFormatter(value, currency)}
+				</div>
+			))}
+		</td>
 	);
 };
 
@@ -289,134 +311,160 @@ function InventoryComponent() {
 					</div>
 				)}
 				<div className="rounded-box border border-base-content/5 bg-base-100">
-					<table className="table table-fixed">
-						<thead className="bg-base-200">
-							<tr>
-								<th colSpan={4} align="center">
-									<div className="flex flex-row justify-between items-center">
-										<h2 className="font-bold">Accounts</h2>
-										<AllAccountsList
-											allAccounts={inventory.allAccounts}
-											companyData={companyData}
-										/>
-									</div>
-								</th>
-							</tr>
-						</thead>
-						<thead>
-							<tr>
-								<th>Company name</th>
-								<th>Account name</th>
-								<th>Total</th>
-								<th>Actions</th>
-							</tr>
-						</thead>
-						<tbody>
-							{inventory.userAccounts.map((acc) => (
-								<tr key={acc.accounts?.id}>
-									<TableRow>{acc.companies.name}</TableRow>
-									<TableRow>{acc.accounts?.name}</TableRow>
-									<TableRowAmount>{acc.total}</TableRowAmount>
-									<TableRow>
-										<div className="flex flex-row gap-1">
-											{acc.accounts?.id && (
-												<Link
-													to="/inventory/$type/$id"
-													params={{
-														id: `${acc.accounts.id}`,
-														type: "account",
-													}}
-												>
-													<button
-														type="button"
-														className="btn btn-xs btn-primary"
-													>
-														View
-													</button>
-												</Link>
-											)}
-											<BulkUploadModal
-												accountName={acc.accounts?.name}
-												accountId={acc.accounts?.id}
-												tagData={tagData}
-												onAddSuccess={handleBulkUploadSuccess}
+					<div className="overflow-x-auto">
+						<table className="table">
+							<caption className="sr-only">
+								Accounts with net movement per currency
+							</caption>
+							<thead className="bg-base-200">
+								<tr>
+									<th colSpan={4} align="center">
+										<div className="flex flex-row justify-between items-center">
+											<h2 className="font-bold">Accounts</h2>
+											<AllAccountsList
+												allAccounts={inventory.allAccounts}
+												companyData={companyData}
 											/>
-											{acc.accounts?.id && (
-												<DeleteAccountCardButton
-													accountId={acc.accounts.id}
-													onDelete={handleDelete}
-												/>
-											)}
 										</div>
-									</TableRow>
+									</th>
 								</tr>
-							))}
-						</tbody>
-					</table>
-					<table className="table table-fixed">
-						<thead className="bg-base-200">
-							<tr>
-								<th colSpan={4} align="center">
-									<div className="flex flex-row justify-between items-center">
-										<h2 className="font-bold">Cards</h2>
-										<AllCardsList
-											allCards={inventory.allCards}
-											companyData={companyData}
-										/>
-									</div>
-								</th>
-							</tr>
-						</thead>
-						<thead>
-							<tr>
-								<th>Company name</th>
-								<th>Card name</th>
-								<th>Total</th>
-								<th>Actions</th>
-							</tr>
-						</thead>
-						<tbody>
-							{inventory.userCards.map((card) => (
-								<tr key={card.cards?.id}>
-									<TableRow>{card.companies.name}</TableRow>
-									<TableRow>{card.cards?.name}</TableRow>
-									<TableRowAmount>{card.total}</TableRowAmount>
-									<TableRow>
-										<div className="flex flex-row gap-1">
-											{card.cards?.id && (
-												<Link
-													to="/inventory/$type/$id"
-													params={{
-														id: `${card.cards.id}`,
-														type: "card",
-													}}
-												>
-													<button
-														type="button"
-														className="btn btn-xs btn-primary"
+							</thead>
+							<thead>
+								<tr>
+									<th>Company name</th>
+									<th>Account name</th>
+									<th className="text-right">Net movement</th>
+									<th>Actions</th>
+								</tr>
+							</thead>
+							<tbody>
+								{inventory.userAccounts.length === 0 && (
+									<tr>
+										<td colSpan={4} className="text-base-content/70">
+											No accounts yet. Use "Add accounts" above to pick one.
+										</td>
+									</tr>
+								)}
+								{inventory.userAccounts.map((acc) => (
+									<tr key={acc.accounts?.id}>
+										<TableRow>{acc.companies.name}</TableRow>
+										<TableRow>{acc.accounts?.name}</TableRow>
+										<TableRowAmount totals={acc.totals} />
+										<TableRow>
+											<div className="flex flex-row gap-1">
+												{acc.accounts?.id && (
+													<Link
+														to="/inventory/$type/$id"
+														params={{
+															id: `${acc.accounts.id}`,
+															type: "account",
+														}}
+														search={{ limit: 100 }}
 													>
-														View
-													</button>
-												</Link>
-											)}
-											<BulkUploadModal
-												cardName={card.cards?.name}
-												cardId={card.cards?.id}
-												tagData={tagData}
-												onAddSuccess={handleBulkUploadSuccess}
-											/>
-											{card.cards?.id && (
-												<DeleteAccountCardButton
-													cardId={card.cards.id}
-													onDelete={handleDelete}
+														<button
+															type="button"
+															className="btn btn-xs btn-primary"
+														>
+															View
+														</button>
+													</Link>
+												)}
+												<BulkUploadModal
+													accountName={acc.accounts?.name}
+													accountId={acc.accounts?.id}
+													tagData={tagData}
+													onAddSuccess={handleBulkUploadSuccess}
 												/>
-											)}
+												{acc.accounts?.id && (
+													<DeleteAccountCardButton
+														accountId={acc.accounts.id}
+														onDelete={handleDelete}
+													/>
+												)}
+											</div>
+										</TableRow>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<div className="overflow-x-auto">
+						<table className="table">
+							<caption className="sr-only">
+								Cards with outstanding amount per currency
+							</caption>
+							<thead className="bg-base-200">
+								<tr>
+									<th colSpan={4} align="center">
+										<div className="flex flex-row justify-between items-center">
+											<h2 className="font-bold">Cards</h2>
+											<AllCardsList
+												allCards={inventory.allCards}
+												companyData={companyData}
+											/>
 										</div>
-									</TableRow>
+									</th>
 								</tr>
-							))}
-						</tbody>
-					</table>
+							</thead>
+							<thead>
+								<tr>
+									<th>Company name</th>
+									<th>Card name</th>
+									<th className="text-right">Outstanding</th>
+									<th>Actions</th>
+								</tr>
+							</thead>
+							<tbody>
+								{inventory.userCards.length === 0 && (
+									<tr>
+										<td colSpan={4} className="text-base-content/70">
+											No cards yet. Use "Add cards" above to pick one.
+										</td>
+									</tr>
+								)}
+								{inventory.userCards.map((card) => (
+									<tr key={card.cards?.id}>
+										<TableRow>{card.companies.name}</TableRow>
+										<TableRow>{card.cards?.name}</TableRow>
+										<TableRowAmount totals={card.totals} negate />
+										<TableRow>
+											<div className="flex flex-row gap-1">
+												{card.cards?.id && (
+													<Link
+														to="/inventory/$type/$id"
+														params={{
+															id: `${card.cards.id}`,
+															type: "card",
+														}}
+														search={{ limit: 100 }}
+													>
+														<button
+															type="button"
+															className="btn btn-xs btn-primary"
+														>
+															View
+														</button>
+													</Link>
+												)}
+												<BulkUploadModal
+													cardName={card.cards?.name}
+													cardId={card.cards?.id}
+													tagData={tagData}
+													onAddSuccess={handleBulkUploadSuccess}
+												/>
+												{card.cards?.id && (
+													<DeleteAccountCardButton
+														cardId={card.cards.id}
+														onDelete={handleDelete}
+													/>
+												)}
+											</div>
+										</TableRow>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
 				</div>
 				<DeleteAccountCardModal
 					ref={warningModalRef}

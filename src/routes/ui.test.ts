@@ -10,11 +10,13 @@ import {
 import { and, eq, inArray, like } from "drizzle-orm";
 import { db } from "../db/db.ts";
 import {
+	accounts,
 	companies,
 	securities,
 	securityToStatementMappers,
 	statementOwnerships,
 	statements,
+	transactions,
 	type UserAccountsInsertSchema,
 	type UserCardInsertSchema,
 	userAccounts,
@@ -337,6 +339,68 @@ describe("/api/ui", () => {
 			expect(data).toHaveProperty("allCards");
 			expect(data).toHaveProperty("userAccounts");
 			expect(data).toHaveProperty("userCards");
+		});
+		test("groups inventory totals by currency", async () => {
+			const companyRows = await db.select().from(companies).limit(1).all();
+			const company = companyRows[0];
+			if (!company) throw new Error("did not find a company");
+			const accountRows = await db
+				.insert(accounts)
+				.values({ name: "currency-test-account", companyId: company.id })
+				.returning();
+			const account = accountRows[0];
+			if (!account) throw new Error("did not create test account");
+			await db
+				.insert(userAccounts)
+				.values({ userId: testUser.id, accountId: account.id });
+			await db.insert(transactions).values([
+				{
+					transactionDate: "2026-01-01",
+					description: "sgd-1",
+					currency: "SGD",
+					amount: 10,
+					accountId: account.id,
+					userId: testUser.id,
+				},
+				{
+					transactionDate: "2026-01-02",
+					description: "sgd-2",
+					currency: "SGD",
+					amount: 20,
+					accountId: account.id,
+					userId: testUser.id,
+				},
+				{
+					transactionDate: "2026-01-03",
+					description: "usd-1",
+					currency: "USD",
+					amount: 5,
+					accountId: account.id,
+					userId: testUser.id,
+				},
+			]);
+
+			const res = await app.request(
+				`/api/ui/availableInventory/${testUser.id}`,
+			);
+			const data = (await res.json()) as any;
+			const row = data.userAccounts.find(
+				(r: any) => r.user_accounts?.accountId === account.id,
+			);
+			expect(row.totals).toEqual({ SGD: 30, USD: 5 });
+
+			await db
+				.delete(transactions)
+				.where(eq(transactions.accountId, account.id));
+			await db
+				.delete(userAccounts)
+				.where(
+					and(
+						eq(userAccounts.userId, testUser.id),
+						eq(userAccounts.accountId, account.id),
+					),
+				);
+			await db.delete(accounts).where(eq(accounts.id, account.id));
 		});
 	});
 	describe("linkStatement", () => {

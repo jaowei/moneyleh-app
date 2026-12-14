@@ -18,7 +18,7 @@ function InventoryLayoutComponent() {
 
 	return (
 		<div className="flex flex-row h-full">
-			<ul className="menu h-full bg-base-200 rounded-box xl:min-w-40">
+			<ul className="menu h-full shrink-0 bg-base-200 rounded-box xl:min-w-40">
 				<li>
 					<Link to="/inventory">Summary</Link>
 				</li>
@@ -26,11 +26,14 @@ function InventoryLayoutComponent() {
 					<Link to="/inventory/upload">Upload</Link>
 				</li>
 			</ul>
-			<div className="w-full overflow-auto">
-				<h1 className="px-4 py-2 text-2xl font-bold">
+			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
+				<h1 className="shrink-0 px-4 py-2 text-2xl font-bold">
 					{crumbs.at(-1)?.loaderData?.crumb}
 				</h1>
-				<Outlet />
+				{/* The only page-level scrollport; pages that manage their own height fill it exactly. */}
+				<div className="flex-1 min-h-0 overflow-auto">
+					<Outlet />
+				</div>
 			</div>
 		</div>
 	);
