@@ -1,4 +1,4 @@
-import type { Page, PDFPage } from "mupdf";
+import type { Document, Page, PDFPage } from "mupdf";
 import z from "zod";
 import type { Companies } from "../../db/company.seed.ts";
 import type {
@@ -138,6 +138,7 @@ export type StatementData =
 export type PdfFormatExtractor = (
 	dataToExtract: MuPdfStructuredTextPage[],
 	userId: string,
+	doc?: Document,
 ) => StatementData;
 
 export type PdfParser = (
@@ -147,6 +148,6 @@ export type PdfParser = (
 
 export interface PdfFormat {
 	searchString: string;
-	searchFn?: (page: PDFPage | Page) => boolean;
+	searchFn?: (page: PDFPage | Page, doc?: Document) => boolean;
 	extractData: PdfFormatExtractor;
 }

@@ -6,6 +6,7 @@ import { citiCard, citiCardNoHeader } from "./formats/citi.ts";
 import { cpf } from "./formats/cpf.ts";
 import { dbsAccount, dbsCard } from "./formats/dbs.ts";
 import { gxsAccount } from "./formats/gxs.ts";
+import { hsbcCard } from "./formats/hsbc.ts";
 import { ibkr } from "./formats/ibkr.ts";
 import { scbCard } from "./formats/scb.ts";
 import { trustCard } from "./formats/trust.ts";
@@ -72,6 +73,8 @@ const getDataExtractorForFormat = (
 		return { extractor: gxsAccount.extractData, companyName: "GXS" };
 	} else if (citiCardNoHeader.searchFn?.(firstPage)) {
 		return { extractor: citiCardNoHeader.extractData, companyName: "Citibank" };
+	} else if (hsbcCard.searchFn?.(firstPage, doc)) {
+		return { extractor: hsbcCard.extractData, companyName: "HSBC" };
 	} else {
 		throw new HTTPException(500, {
 			message: "Unable to determine PDF statement format",
@@ -88,7 +91,7 @@ export const pdfParser: PdfParser = async (file, userId) => {
 	const { extractor, companyName } = getDataExtractorForFormat(doc);
 	if (extractor) {
 		const dataToExtract = parseStatementPages(doc);
-		const data = extractor(dataToExtract, userId);
+		const data = extractor(dataToExtract, userId, doc);
 		// checks if statement date is an iso string
 		statementDataBaseSchemaZ.parse(data);
 		return { data, companyName };
