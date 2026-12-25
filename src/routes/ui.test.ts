@@ -356,6 +356,18 @@ describe("/api/ui", () => {
 			expect(res.status).toBe(200);
 			expect(await res.text()).toInclude("Successfully added");
 		});
+		test("re-assigning already assigned card/account is idempotent", async () => {
+			const res = await app.request("/api/ui/assignTo/testUser1Id", {
+				method: "POST",
+				body: JSON.stringify({
+					accountData: [accountData],
+					cardData,
+				}),
+				...jsonHeader,
+			});
+			expect(res.status).toBe(200);
+			expect(await res.text()).toInclude("Successfully added");
+		});
 	});
 	describe("inventory", () => {
 		test("gets all available inventory and users inventory", async () => {

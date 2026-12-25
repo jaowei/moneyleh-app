@@ -89,12 +89,15 @@ export const uiRoute = new Hono()
 				const companiesSet = new Set<number>();
 				if (accountData) {
 					appLogger(`${accountData.length} accounts provided, inserting...`);
-					await db.insert(userAccounts).values(
-						accountData.map((acc) => ({
-							...acc,
-							userId,
-						})),
-					);
+					await db
+						.insert(userAccounts)
+						.values(
+							accountData.map((acc) => ({
+								...acc,
+								userId,
+							})),
+						)
+						.onConflictDoNothing();
 					appLogger(
 						`${accountData.length} accounts inserted, getting companies...`,
 					);
@@ -111,13 +114,16 @@ export const uiRoute = new Hono()
 				}
 				if (cardData) {
 					appLogger(`${cardData.length} card id's provided, inserting...`);
-					await db.insert(userCards).values(
-						cardData.map((d) => ({
-							userId,
-							cardId: d.cardId,
-							cardLabel: d.cardLabel,
-						})),
-					);
+					await db
+						.insert(userCards)
+						.values(
+							cardData.map((d) => ({
+								userId,
+								cardId: d.cardId,
+								cardLabel: d.cardLabel,
+							})),
+						)
+						.onConflictDoNothing();
 					appLogger(
 						`${cardData.length} card id's inserted, getting companies...`,
 					);
