@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { UiTag } from "./TagPicker";
 
 interface TagTableViewerProps {
@@ -8,63 +7,6 @@ interface TagTableViewerProps {
 	onAddTagClick?: () => void;
 }
 
-interface TagActionButtonProps {
-	onClick: () => void;
-	tagDescription: string;
-	actionType: "delete" | "add" | "preview";
-}
-
-const TagTooltipWrapper = ({
-	tagDescription,
-	children,
-}: {
-	tagDescription: string;
-	children: ReactNode;
-}) => {
-	return (
-		<div className="tooltip" data-tip={tagDescription}>
-			{children}
-		</div>
-	);
-};
-
-const TagActionButton = ({
-	onClick,
-	tagDescription,
-	actionType,
-}: TagActionButtonProps) => {
-	const getStyleTag = () => {
-		switch (actionType) {
-			case "delete":
-				return "btn-error";
-			case "add":
-				return "btn-accent";
-			case "preview":
-				return "btn-warning";
-		}
-	};
-	const getIconElement = () => {
-		switch (actionType) {
-			case "delete":
-				return <span className="icon-[iwwa--delete]"></span>;
-			case "add":
-				return <span className="icon-[material-symbols--add-2-rounded]"></span>;
-			case "preview":
-				return <span className="icon-[iwwa--delete]"></span>;
-		}
-	};
-	return (
-		<button
-			type="button"
-			className={`btn btn-soft ${getStyleTag()} btn-xs`}
-			onClick={onClick}
-		>
-			<div className="truncate max-w-24">{tagDescription}</div>
-			{getIconElement()}
-		</button>
-	);
-};
-
 export const TagTableViewer = ({
 	selectedTags,
 	canEdit,
@@ -73,45 +15,58 @@ export const TagTableViewer = ({
 }: TagTableViewerProps) => {
 	const handleTagRemoval = (tag: UiTag) => {
 		return () => {
-			const newTags = selectedTags.filter(
-				(existingTag) => tag.id !== existingTag.id,
+			onTagChange(
+				selectedTags.filter((existingTag) => tag.id !== existingTag.id),
 			);
-			onTagChange(newTags);
 		};
 	};
-	const hasTags = selectedTags && selectedTags.length > 0;
+	const hasTags = selectedTags.length > 0;
 	return (
 		<div className="flex flex-row flex-wrap items-center gap-1">
-			{selectedTags?.map((t) => (
-				<TagTooltipWrapper key={t.id} tagDescription={t.description}>
-					{canEdit ? (
-						<TagActionButton
-							actionType="preview"
-							tagDescription={t.description}
-							onClick={handleTagRemoval(t)}
+			{selectedTags.map((t) =>
+				canEdit ? (
+					<button
+						key={t.id}
+						type="button"
+						className="btn btn-soft btn-sm max-w-44 gap-1 font-normal"
+						aria-label={`Remove ${t.description}`}
+						title={`Remove ${t.description}`}
+						onClick={handleTagRemoval(t)}
+					>
+						<span className="truncate">{t.description}</span>
+						<span
+							aria-hidden="true"
+							className="icon-[iwwa--delete] opacity-70"
 						/>
-					) : (
-						// Read-only tags are data, not a disabled control.
-						<span className="badge badge-soft badge-xs max-w-24 truncate">
-							{t.description}
-						</span>
-					)}
-				</TagTooltipWrapper>
-			))}
+					</button>
+				) : (
+					<span
+						key={t.id}
+						className="badge badge-soft badge-sm max-w-48 whitespace-normal text-left leading-tight"
+						title={t.description}
+					>
+						{t.description}
+					</span>
+				),
+			)}
 			{canEdit && onAddTagClick && (
 				<button
 					type="button"
-					className={`btn btn-ghost btn-outline border-dashed btn-xs ${
-						hasTags ? "px-1.5" : "px-2"
-					} text-base-content/60 hover:text-base-content transition-colors`}
+					className="btn btn-ghost btn-outline border-dashed btn-sm px-2 text-base-content/70 hover:text-base-content transition-colors"
 					onClick={onAddTagClick}
 					title={hasTags ? "Add more tags" : "Add tag"}
+					aria-label={hasTags ? "Add more tags" : "Add tag"}
 				>
-					<span className="icon-[fluent--tag-20-regular] text-xs"></span>
+					<span
+						aria-hidden="true"
+						className="icon-[fluent--tag-20-regular] text-xs"
+					></span>
 					{hasTags ? (
-						<span className="text-[10px] ml-0.5">+</span>
+						<span aria-hidden="true" className="text-xs ml-0.5">
+							+
+						</span>
 					) : (
-						<span className="text-[11px] font-normal ml-1">Add Tag</span>
+						<span className="text-xs font-normal ml-1">Add tag</span>
 					)}
 				</button>
 			)}

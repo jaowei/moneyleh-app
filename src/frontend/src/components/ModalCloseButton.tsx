@@ -2,6 +2,11 @@ interface ModalCloseButtonProps {
 	onModalClose: () => void;
 }
 
+interface ModalCloseFooterButtonProps extends ModalCloseButtonProps {
+	label?: string;
+	variant?: "error" | "neutral";
+}
+
 export const ModalCloseTopRightButton = ({
 	onModalClose,
 }: ModalCloseButtonProps) => (
@@ -18,10 +23,16 @@ export const ModalCloseTopRightButton = ({
 
 export const ModalCloseFooterButton = ({
 	onModalClose,
-}: ModalCloseButtonProps) => (
+	label = "Close",
+	variant = "error",
+}: ModalCloseFooterButtonProps) => (
 	<form method="dialog">
-		<button type="button" className="btn btn-error" onClick={onModalClose}>
-			Close
+		<button
+			type="button"
+			className={`btn ${variant === "error" ? "btn-error" : "btn-neutral"}`}
+			onClick={onModalClose}
+		>
+			{label}
 		</button>
 	</form>
 );

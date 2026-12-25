@@ -1,5 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
-import React, { type ChangeEvent, useState } from "react";
+import React, {
+	type ChangeEvent,
+	type FormEvent,
+	useId,
+	useState,
+} from "react";
 import { backendRouteClient, type Tag } from "../lib/backend-clients.ts";
 import { ModalCloseFooterButton } from "./ModalCloseButton.tsx";
 
@@ -11,6 +16,7 @@ interface TagModalProps {
 	onModalClose: () => void;
 	selectedTags: UiTag[];
 	availableTags: UiTag[];
+	hint?: string;
 }
 
 interface TagPickerProps {
@@ -19,38 +25,28 @@ interface TagPickerProps {
 	forTable?: boolean;
 }
 
-const tagTableStyle = "table table-zebra table-sm border border-base";
-
-const tagFilter = (searchQuery: string) => {
-	return (tag: UiTag) => {
-		const cleanStr = tag.description.toLowerCase().trim();
-		return cleanStr.includes(searchQuery);
-	};
-};
-
-const TableHeader = ({ title }: { title: string }) => {
-	return (
-		<thead>
-			<tr>
-				<th className="font-bold">{title}</th>
-			</tr>
-			<tr>
-				<th>Tag Name</th>
-				<th>Selected</th>
-			</tr>
-		</thead>
+const sortTags = (tags: UiTag[]) =>
+	[...tags].sort((a, b) =>
+		a.description.localeCompare(b.description, undefined, {
+			sensitivity: "base",
+		}),
 	);
-};
 
-const sortRemainingTags = (
-	tags: UiTag[],
-	lastTouchedIds: Set<number>,
-): UiTag[] => {
-	const remaining = tags.filter((tag) => !lastTouchedIds.has(tag.id));
-	const lastTouched = tags
-		.filter((tag) => lastTouchedIds.has(tag.id))
-		.reverse();
-	return [...lastTouched, ...remaining];
+const matchesTag = (query: string) => (tag: UiTag) =>
+	!query || tag.description.toLowerCase().includes(query);
+
+const sortRecentFirst = (tags: UiTag[], recentIds: number[]) => {
+	const sorted = sortTags(tags);
+	if (!recentIds.length) return sorted;
+	const recentRank = new Map(recentIds.map((id, idx) => [id, idx]));
+	return sorted.sort((a, b) => {
+		const rankA = recentRank.get(a.id);
+		const rankB = recentRank.get(b.id);
+		if (rankA !== undefined && rankB !== undefined) return rankA - rankB;
+		if (rankA !== undefined) return -1;
+		if (rankB !== undefined) return 1;
+		return 0;
+	});
 };
 
 export const TagPickerModal = ({
@@ -59,156 +55,236 @@ export const TagPickerModal = ({
 	availableTags,
 	onTagChange,
 	onModalClose,
+	hint,
 }: TagModalProps) => {
 	const [newTagName, setNewTagName] = useState("");
 	const [tagSearchQuery, setTagSearchQuery] = useState("");
 	const [tagCreationError, setTagCreationError] = useState("");
-	const [lastTouchedTagIds, setLastTouchedTagIds] = useState<Set<number>>(
-		new Set(),
-	);
-
+	const [isCreating, setIsCreating] = useState(false);
+	const [recentTagIds, setRecentTagIds] = useState<number[]>([]);
+	const titleId = useId();
 	const router = useRouter();
 
-	const remainingTags = availableTags.filter(
-		(tag) => !selectedTags.find((t) => t.id === tag.id),
+	const normalizedQuery = tagSearchQuery.trim().toLowerCase();
+	const selectedIds = new Set(selectedTags.map((tag) => tag.id));
+	const filteredSelectedTags = sortTags(selectedTags).filter(
+		matchesTag(normalizedQuery),
 	);
-	const sortedRemainingTags = sortRemainingTags(
-		remainingTags,
-		lastTouchedTagIds,
-	);
-	const filteredSelectedTags = tagSearchQuery
-		? selectedTags.filter(tagFilter(tagSearchQuery))
-		: selectedTags;
-	const filteredRemainingTags = tagSearchQuery
-		? sortedRemainingTags.filter(tagFilter(tagSearchQuery))
-		: sortedRemainingTags;
+	const filteredRemainingTags = sortRecentFirst(
+		availableTags.filter((tag) => !selectedIds.has(tag.id)),
+		recentTagIds,
+	).filter(matchesTag(normalizedQuery));
+	const hasResults =
+		filteredSelectedTags.length > 0 || filteredRemainingTags.length > 0;
 
-	const handleCreateTagClick = async () => {
-		const res = await backendRouteClient.api.tag.$post({
-			json: { tags: [{ description: newTagName }] },
-		});
-		if (res.ok) {
-			const createdTag = (await res.json()).created;
-			const newTags = [
+	const handleCreateTagSubmit = async (e: FormEvent<HTMLFormElement>) => {
+		e.preventDefault();
+		const description = newTagName.trim();
+		if (!description || isCreating) return;
+		setIsCreating(true);
+		setTagCreationError("");
+		try {
+			const res = await backendRouteClient.api.tag.$post({
+				json: { tags: [{ description }] },
+			});
+			if (!res.ok) {
+				setTagCreationError(res.statusText || "Could not create tag.");
+				return;
+			}
+			const { created } = await res.json();
+			if (!created.length) {
+				setTagCreationError(`"${description}" already exists.`);
+				return;
+			}
+			const createdTag = created[0];
+			onTagChange([
 				...selectedTags,
-				{ id: createdTag[0].id, description: createdTag[0].description },
-			];
-			onTagChange(newTags);
+				{ id: createdTag.id, description: createdTag.description },
+			]);
 			setNewTagName("");
 			router.invalidate();
-		} else {
-			setTagCreationError(res.statusText);
+		} catch {
+			setTagCreationError(
+				"Could not create tag. Check your connection and try again.",
+			);
+		} finally {
+			setIsCreating(false);
 		}
 	};
 
-	const handleCheckboxSelect = (tag: UiTag) => {
-		return (e: ChangeEvent<HTMLInputElement>) => {
-			setLastTouchedTagIds((prev) => {
-				if (prev.size >= 5) {
-					const lastItem = [...prev].shift();
-					if (lastItem) {
-						prev.delete(lastItem);
-					}
-				}
-				prev.add(tag.id);
-				return prev;
-			});
-			if (!e.target.checked) {
-				// unchecking, remove tag
-				const newTags = selectedTags.filter(
-					(existingTag) => tag.id !== existingTag.id,
-				);
-				onTagChange(newTags);
+	const handleTagToggle =
+		(tag: UiTag) => (e: ChangeEvent<HTMLInputElement>) => {
+			setRecentTagIds((prev) =>
+				[tag.id, ...prev.filter((id) => id !== tag.id)].slice(0, 5),
+			);
+			if (e.target.checked) {
+				onTagChange([...selectedTags, tag]);
 			} else {
-				// checking, add tag
-				const newTags = [...selectedTags, tag];
-				onTagChange(newTags);
+				onTagChange(
+					selectedTags.filter((existingTag) => tag.id !== existingTag.id),
+				);
 			}
 		};
-	};
 
 	const handleNewTagNameInput = (e: ChangeEvent<HTMLInputElement>) => {
 		setNewTagName(e.target.value);
+		setTagCreationError("");
 	};
 
 	const handleSearchInput = (e: ChangeEvent<HTMLInputElement>) => {
 		setTagSearchQuery(e.target.value);
 	};
+
 	return (
-		<dialog ref={ref} className="modal">
-			<div className="modal-box max-w-[75vw] min-h-[90vh]">
-				<div className="flex w-full flex-col gap-4">
-					<div className="flex flex-row items-center gap-4">
-						<fieldset className="fieldset">
-							<div className="join">
-								<input
-									type="text"
-									className="input join-item"
-									placeholder="Add new tags"
-									value={newTagName}
-									onChange={handleNewTagNameInput}
-								/>
-								<button
-									type="button"
-									className="btn join-item"
-									disabled={!newTagName}
-									onClick={handleCreateTagClick}
-								>
-									Add tag
-								</button>
-							</div>
-							{tagCreationError && <p>{tagCreationError}</p>}
-						</fieldset>
-						<fieldset>
+		<dialog
+			ref={ref}
+			className="modal"
+			aria-labelledby={titleId}
+			onCancel={(e) => {
+				e.preventDefault();
+				onModalClose();
+			}}
+		>
+			<div className="modal-box flex max-h-[85vh] max-w-xl flex-col gap-3 overflow-hidden">
+				<h2 id={titleId} className="text-lg font-semibold">
+					Tags
+				</h2>
+				{hint && <p className="text-sm text-base-content/70">{hint}</p>}
+				<div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+					<form
+						className="flex min-w-0 flex-1 flex-col gap-1"
+						onSubmit={handleCreateTagSubmit}
+					>
+						<div className="join w-full">
 							<input
 								type="text"
-								className="input join-item"
-								placeholder="Search tags below"
-								value={tagSearchQuery}
-								onChange={handleSearchInput}
+								className="input input-sm join-item w-full"
+								placeholder="New tag name"
+								aria-label="New tag name"
+								maxLength={60}
+								value={newTagName}
+								onChange={handleNewTagNameInput}
 							/>
-						</fieldset>
-					</div>
-					<div className="flex flex-col gap-3 max-h-[70vh] overflow-auto">
-						<table className={tagTableStyle}>
-							<TableHeader title={"Selected"} />
-							<tbody>
-								{filteredSelectedTags.map((tag) => (
-									<tr key={tag.id}>
-										<td>{tag.description}</td>
-										<td>
-											<input
-												className="checkbox checkbox-success"
-												type="checkbox"
-												defaultChecked
-												onChange={handleCheckboxSelect(tag)}
-											/>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-						<table className={tagTableStyle}>
-							<TableHeader title={"Unselected"} />
-							<tbody>
-								{filteredRemainingTags.map((tag) => (
-									<tr key={tag.id}>
-										<td>{tag.description}</td>
-										<td>
-											<input
-												className="checkbox"
-												type="checkbox"
-												onChange={handleCheckboxSelect(tag)}
-											/>
-										</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
+							<button
+								type="submit"
+								className="btn btn-sm join-item"
+								disabled={isCreating || !newTagName.trim()}
+							>
+								{isCreating ? "Adding..." : "Add tag"}
+							</button>
+						</div>
+						{tagCreationError && (
+							<p role="alert" className="text-sm text-error">
+								{tagCreationError}
+							</p>
+						)}
+					</form>
+					<div className="join w-full sm:w-72">
+						<input
+							type="search"
+							className="input input-sm join-item w-full"
+							placeholder="Search tags"
+							aria-label="Search tags"
+							autoFocus
+							value={tagSearchQuery}
+							onChange={handleSearchInput}
+						/>
+						<button
+							type="button"
+							className="btn btn-sm join-item"
+							disabled={!tagSearchQuery}
+							onClick={() => setTagSearchQuery("")}
+						>
+							Clear all
+						</button>
 					</div>
 				</div>
-				<div className="modal-action">
-					<ModalCloseFooterButton onModalClose={onModalClose} />
+				<div className="min-h-0 flex-1 overflow-y-auto rounded-box border border-base-300">
+					{hasResults ? (
+						<>
+							{filteredSelectedTags.length > 0 && (
+								<section
+									aria-labelledby={`${titleId}-selected`}
+									className="sticky top-0 z-20 border-b border-base-300 bg-base-100 shadow-sm"
+								>
+									<h3
+										id={`${titleId}-selected`}
+										className="bg-base-200 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-base-content/70"
+									>
+										Selected ({selectedTags.length})
+									</h3>
+									<ul className="max-h-48 divide-y divide-base-200 overflow-y-auto">
+										{filteredSelectedTags.map((tag) => (
+											<li key={tag.id}>
+												<label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-base-200">
+													<input
+														type="checkbox"
+														className="checkbox checkbox-sm checkbox-success"
+														checked
+														onChange={handleTagToggle(tag)}
+													/>
+													<span className="min-w-0 flex-1 break-words">
+														{tag.description}
+													</span>
+												</label>
+											</li>
+										))}
+									</ul>
+								</section>
+							)}
+							{filteredRemainingTags.length > 0 && (
+								<section aria-labelledby={`${titleId}-available`}>
+									<h3
+										id={`${titleId}-available`}
+										className="bg-base-200 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-base-content/70"
+									>
+										Available ({filteredRemainingTags.length})
+									</h3>
+									<ul className="divide-y divide-base-200">
+										{filteredRemainingTags.map((tag) => (
+											<li key={tag.id}>
+												<label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-base-200">
+													<input
+														type="checkbox"
+														className="checkbox checkbox-sm"
+														checked={false}
+														onChange={handleTagToggle(tag)}
+													/>
+													<span className="min-w-0 flex-1 break-words">
+														{tag.description}
+													</span>
+												</label>
+											</li>
+										))}
+									</ul>
+								</section>
+							)}
+						</>
+					) : (
+						<div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-base-content/70">
+							{normalizedQuery ? (
+								<>
+									<p>No tags match "{tagSearchQuery.trim()}".</p>
+									<button
+										type="button"
+										className="btn btn-xs"
+										onClick={() => setTagSearchQuery("")}
+									>
+										Clear all
+									</button>
+								</>
+							) : (
+								<p>No tags yet. Create one above.</p>
+							)}
+						</div>
+					)}
+				</div>
+				<div className="modal-action mt-0">
+					<ModalCloseFooterButton
+						onModalClose={onModalClose}
+						label="Done"
+						variant="neutral"
+					/>
 				</div>
 			</div>
 		</dialog>
@@ -226,10 +302,14 @@ export const TagPicker = ({
 				type="button"
 				className={`btn ${forTable ? "btn-xs" : "btn-sm"} btn-accent`}
 				disabled={disabled}
+				aria-label={forTable ? "Apply tags" : undefined}
 				onClick={onTagPickerClick}
 			>
 				{!forTable && "Apply Tags"}
-				<span className="icon-[fluent--tag-48-regular]"></span>
+				<span
+					aria-hidden="true"
+					className="icon-[fluent--tag-48-regular]"
+				></span>
 			</button>
 		</div>
 	);

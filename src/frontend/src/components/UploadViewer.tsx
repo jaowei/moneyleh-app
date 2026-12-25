@@ -361,6 +361,11 @@ const TransactionViewerTable = ({
 				selectedTags={selectedTags}
 				onModalClose={handleTagPickerClose}
 				onTagChange={handleTagChange}
+				hint={
+					hasMultiSelect
+						? "Selections are added to the existing tags on the selected rows."
+						: undefined
+				}
 			/>
 			<TransactionSplitModal
 				usersRes={usersRes}
