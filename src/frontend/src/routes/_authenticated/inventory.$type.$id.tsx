@@ -170,7 +170,7 @@ function InventoryDataComponent() {
 						cardId={type === "card" ? Number(id) : undefined}
 					/>
 				</div>
-				<AccountCardChart chartData={data.chartData} />
+				<AccountCardChart chartData={data.chartData} isCard={isCard} />
 			</div>
 			{rowActionError && (
 				<DismissableAlert

@@ -544,7 +544,7 @@ describe("/api/transaction", () => {
 					{
 						...testTxn,
 						id: 99997,
-						transactionDate: "2021-01-31T16:00:00.000Z",
+						transactionDate: "2021-03-31T16:00:00.000Z",
 					},
 				])
 				.onConflictDoNothing();
@@ -622,9 +622,9 @@ describe("/api/transaction", () => {
 			expect(resData.valueByCurrency).toHaveProperty("USD");
 			expect(resData.chartData).toMatchObject({
 				SGD: {
-					labels: ["2020-12", "2021-01"],
-					movementValues: [100, 100],
-					balanceValues: [100, 200],
+					labels: ["2020-12", "2021-01", "2021-02", "2021-03"],
+					movementValues: [100, 0, 0, 100],
+					balanceValues: [100, 100, 100, 200],
 				},
 				USD: {
 					labels: ["2021-12"],

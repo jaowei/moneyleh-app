@@ -601,7 +601,34 @@ export const transactionRoute = new Hono()
 				}
 			}
 
+			const nextYearMonth = (yearMonth: string) => {
+				const [year, month] = yearMonth.split("-").map(Number);
+				const next = new Date(Date.UTC(year, month, 1));
+				return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
+			};
+
 			Object.entries(chartData).forEach(([currency, values]) => {
+				// Fill months with no transactions so gaps stay visible on the x-axis.
+				const firstLabel = values.labels[0];
+				const lastLabel = values.labels.at(-1);
+				if (firstLabel && lastLabel) {
+					const filledLabels: string[] = [];
+					const filledMovement: number[] = [];
+					for (
+						let label = firstLabel;
+						label <= lastLabel;
+						label = nextYearMonth(label)
+					) {
+						const idx = values.labels.indexOf(label);
+						filledLabels.push(label);
+						filledMovement.push(
+							idx === -1 ? 0 : (values.movementValues[idx] ?? 0),
+						);
+					}
+					values.labels = filledLabels;
+					values.movementValues = filledMovement;
+				}
+
 				const valueByYearMonth = values.movementValues.reduce(
 					(prev, currentSum) => {
 						const prevSum = prev.at(-1);
