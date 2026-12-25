@@ -73,6 +73,18 @@ describe("/api/ui", () => {
 			expect(result.portfolio[0]).toBeArrayOfSize(0);
 			expect(result.portfolio[1]).toBeArrayOfSize(0);
 		});
+		test("file upload: unlinked card returns null statementOwnerId", async () => {
+			const formData = getCompleteFormData("./test-files/hsbcCard.pdf");
+			const res = await app.request("/api/ui/fileUpload", {
+				method: "POST",
+				body: formData,
+			});
+			expect(res.status).toBe(200);
+			const result = (await res.json()) as any;
+			expect(result.statementInfo.statementOwnerIds).toEqual([null]);
+			expect(result.cardInfo[0].cardName).toBe("HSBC VISA REVOLUTION");
+			expect(result.availableCards[0]).toBeArray();
+		});
 		test("file upload: parse transactions account dbs", async () => {
 			const formData = getCompleteFormData(
 				"./test-files/dbsAccountStatement.pdf",

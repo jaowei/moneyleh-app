@@ -54,7 +54,7 @@ interface TransactionViewerTabContentProps {
 	usersRes: UsersResponse;
 	transactions: FileUploadRes["taggedTransactions"][0];
 	idx: number;
-	statementOwnerId: number | undefined;
+	statementOwnerId: number | null | undefined;
 	linkedEntityId: number | undefined;
 	isSaved: boolean;
 	onSaved: (idx: number) => void;
@@ -410,7 +410,7 @@ const TabContent = ({
 		: undefined;
 
 	const handleSaveTransactionsClick = async () => {
-		if (!statementOwnerId || !user?.id) throw new Error();
+		if (statementOwnerId == null || !user?.id) throw new Error();
 		reset();
 		const accountId = resolvedAccountInfo?.accountId;
 		const cardId = resolvedCardInfo?.cardId;
@@ -531,7 +531,7 @@ export default function UploadViewer({
 	// Compute unlinked entities from the upload response
 	const unlinkedEntities = fileUploadRes.statementInfo.statementOwnerIds
 		.map((ownerId, idx) => {
-			if (ownerId !== undefined) return null;
+			if (ownerId != null) return null;
 			const isCard = !!fileUploadRes.cardInfo[idx];
 			const name =
 				fileUploadRes.accountInfo[idx]?.accountName ||
@@ -676,9 +676,7 @@ export default function UploadViewer({
 						idx={selectedTab}
 						statementOwnerId={
 							linked?.statementOwnerId ??
-							(fileUploadRes.statementInfo.statementOwnerIds[selectedTab] as
-								| number
-								| undefined)
+							fileUploadRes.statementInfo.statementOwnerIds[selectedTab]
 						}
 						linkedEntityId={linked?.entityId}
 						isSaved={savedTabs.has(selectedTab)}

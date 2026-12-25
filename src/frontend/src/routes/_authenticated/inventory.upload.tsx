@@ -165,7 +165,7 @@ function RouteComponent() {
 									<span className="ml-auto badge badge-outline">
 										{
 											uploadInfo.statementInfo.statementOwnerIds.filter(
-												(id) => id === undefined,
+												(id) => id == null,
 											).length
 										}{" "}
 										unlinked

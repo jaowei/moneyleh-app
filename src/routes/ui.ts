@@ -66,7 +66,7 @@ const LinkStatementPayloadZ = z.object({
 
 export const statementInfoZ = z.object({
 	statementDate: z.iso.datetime(),
-	statementOwnerIds: z.array(z.number().or(z.undefined())),
+	statementOwnerIds: z.array(z.number().nullable()),
 });
 export type StatementInfo = z.infer<typeof statementInfoZ>;
 
@@ -277,7 +277,7 @@ export const uiRoute = new Hono()
 					);
 					if (res.found === false) {
 						availableCards.push(res.availableEntities);
-						statementInfo.statementOwnerIds.push(undefined);
+						statementInfo.statementOwnerIds.push(null);
 					} else {
 						availableCards.push(undefined);
 						statementInfo.statementOwnerIds.push(res.linkId);
@@ -313,7 +313,7 @@ export const uiRoute = new Hono()
 					);
 					if (res.found === false) {
 						availableAccounts.push(res.availableEntities);
-						statementInfo.statementOwnerIds.push(undefined);
+						statementInfo.statementOwnerIds.push(null);
 					} else {
 						availableAccounts.push(undefined);
 						statementInfo.statementOwnerIds.push(res.linkId);
@@ -345,7 +345,7 @@ export const uiRoute = new Hono()
 				);
 				if (res.found === false) {
 					availableAccounts.push(res.availableEntities);
-					statementInfo.statementOwnerIds.push(undefined);
+					statementInfo.statementOwnerIds.push(null);
 				} else {
 					availableAccounts.push(undefined);
 					statementInfo.statementOwnerIds.push(res.linkId);
