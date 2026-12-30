@@ -23,7 +23,7 @@ import {
 import { appLogger } from "../lib/logger.ts";
 import { zodValidator } from "../lib/middleware/zod-validator.ts";
 import { pdfParser } from "../lib/pdf/pdf.ts";
-import type { PdfParser } from "../lib/pdf/pdf.type.ts";
+import type { PdfParser, StatementBalance } from "../lib/pdf/pdf.type.ts";
 import { findUserOrThrow } from "./route.utils.ts";
 import {
 	type AvailableEntity,
@@ -245,7 +245,11 @@ export const uiRoute = new Hono()
 		// One entry per tab, parallel to `taggedTransactions` / `cardInfo` /
 		// `accountInfo`. Non-broker statements get an empty entry for each tab.
 		const portfolio: PortfolioHolding[][] = [];
-		const cardInfo: { cardId: number | undefined; cardName: string }[] = [];
+		const cardInfo: {
+			cardId: number | undefined;
+			cardName: string;
+			balance: StatementBalance;
+		}[] = [];
 		const accountInfo: {
 			accountId: number | undefined;
 			accountName: string;
@@ -293,6 +297,7 @@ export const uiRoute = new Hono()
 					cardInfo.push({
 						cardId,
 						cardName,
+						balance: data.balance,
 					});
 
 					const taggedTxns = await tagTransactions(data.transactions);

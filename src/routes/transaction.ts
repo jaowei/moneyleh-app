@@ -28,6 +28,7 @@ import { csvParserDirectUpload } from "../lib/csv/directUpload.ts";
 import type { DocumentToAdd } from "../lib/descriptionTagger/base-classifier.ts";
 import { appLogger } from "../lib/logger.ts";
 import { zodValidator } from "../lib/middleware/zod-validator.ts";
+import { statementBalanceZ } from "../lib/pdf/pdf.type.ts";
 import { persistHoldings } from "./holdings.utils.ts";
 import { paginationZ, refineAccountOrCardId } from "./route.types.ts";
 import {
@@ -40,6 +41,7 @@ import {
 	getSplitBalances,
 	getSplitTagTotals,
 	getSplitTransactions,
+	insertStatementBalance,
 	insertStatementRow,
 	insertStatementTransactions,
 	type PersistTransactionsResult,
@@ -76,6 +78,7 @@ const cardInfoPayloadZ = z
 				"cardInfo.cardId must be a number. The statement was not linked to a card before saving.",
 		}),
 		cardName: z.string(),
+		balance: statementBalanceZ.optional(),
 	})
 	.optional();
 const accountInfoPayloadZ = z
@@ -243,6 +246,12 @@ export const transactionRoute = new Hono()
 					userId,
 					companyId,
 					accountInfo,
+					cardInfo,
+				});
+
+				insertStatementBalance(tx, {
+					statementId: statement.id,
+					statementDate: statementInfo.statementDate,
 					cardInfo,
 				});
 
@@ -602,8 +611,8 @@ export const transactionRoute = new Hono()
 			}
 
 			const nextYearMonth = (yearMonth: string) => {
-				const [year, month] = yearMonth.split("-").map(Number);
-				const next = new Date(Date.UTC(year, month, 1));
+				const [year, month] = yearMonth.split("-");
+				const next = new Date(Date.UTC(Number(year), Number(month), 1));
 				return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
 			};
 

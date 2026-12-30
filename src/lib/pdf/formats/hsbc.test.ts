@@ -17,6 +17,14 @@ describe("pdf: HSBC statements", () => {
 		if (!card) throw new Error("Card details not found");
 		expect(card.cardNumber).toBe("4835-8500-1680-4131");
 		expect(card.total).toBe(0);
+		expect(card.balance).toEqual({
+			currency: "SGD",
+			openingBalance: 2417.6,
+			closingBalance: 0,
+			parsedTotal: -2417.6,
+			difference: 0,
+			status: "balanced",
+		});
 		expect(card.transactions).toBeArrayOfSize(1);
 		card.transactions.forEach(testATransaction);
 		expect(card.transactions[0]?.transactionDate).toBe(
@@ -48,6 +56,14 @@ describe("pdf: HSBC statements", () => {
 		if (!card) throw new Error("Card details not found");
 		expect(card.cardNumber).toBe("4835-8500-1680-4131");
 		expect(card.total).toBe(550.45);
+		expect(card.balance).toEqual({
+			currency: "SGD",
+			openingBalance: 614,
+			closingBalance: 550.45,
+			parsedTotal: -63.55,
+			difference: 0,
+			status: "balanced",
+		});
 		expect(card.transactions).toBeArrayOfSize(2);
 		card.transactions.forEach(testATransaction);
 
@@ -85,6 +101,14 @@ test("card statement with multiple transactions across year boundary", async () 
 	if (!card) throw new Error("Card details not found");
 	expect(card.cardNumber).toBe("4835-8500-1680-4131");
 	expect(card.total).toBe(82.73);
+	expect(card.balance).toEqual({
+		currency: "SGD",
+		openingBalance: 0,
+		closingBalance: 82.73,
+		parsedTotal: 82.73,
+		difference: 0,
+		status: "balanced",
+	});
 	expect(card.transactions).toBeArrayOfSize(4);
 	card.transactions.forEach(testATransaction);
 
@@ -140,6 +164,14 @@ test("card statement with OCR-confused due date month", async () => {
 	if (!card) throw new Error("Card details not found");
 	expect(card.cardNumber).toBe("4835-8500-1680-4131");
 	expect(card.total).toBe(0);
+	expect(card.balance).toEqual({
+		currency: "SGD",
+		openingBalance: 1150,
+		closingBalance: 0,
+		parsedTotal: -1150,
+		difference: 0,
+		status: "balanced",
+	});
 	expect(card.transactions).toBeArrayOfSize(1);
 	card.transactions.forEach(testATransaction);
 	expect(card.transactions[0]?.transactionDate).toBe(

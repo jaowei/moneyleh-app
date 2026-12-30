@@ -8,6 +8,7 @@ import type {
 	PdfFormatExtractor,
 } from "../pdf.type";
 import { parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance, parseBalanceAmount } from "../statementBalance";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const extractedData: CardStatementData = {
@@ -54,6 +55,12 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 				transactions: [],
 				cardNumber,
 				total: 0,
+				balance: buildStatementBalance({
+					currency,
+					openingBalance: null,
+					closingBalance: null,
+					transactions: [],
+				}),
 			};
 		} else {
 			throw ParsingErrors.cardDetails;
@@ -119,6 +126,12 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 		const endTransactionIdx = allBlocks.findIndex((block) =>
 			block.lines.find((line) => line.text.includes("NEW BALANCE")),
 		);
+		const openingBalance = parseBalanceAmount(
+			allBlocks[startTransactionIdx]?.lines.at(-1)?.text,
+		);
+		const closingBalance = parseBalanceAmount(
+			allBlocks[endTransactionIdx]?.lines.at(-1)?.text,
+		);
 
 		for (let i = startTransactionIdx + 1; i < endTransactionIdx; i++) {
 			const transactionBlock = allBlocks[i];
@@ -164,6 +177,16 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 				amount,
 				userId,
 				description,
+			});
+		}
+
+		const card = extractedData.cards[cardName];
+		if (card) {
+			card.balance = buildStatementBalance({
+				currency,
+				openingBalance,
+				closingBalance,
+				transactions: card.transactions,
 			});
 		}
 	});

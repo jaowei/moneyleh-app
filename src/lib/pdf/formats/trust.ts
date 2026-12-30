@@ -7,6 +7,7 @@ import type {
 	PdfFormatExtractor,
 } from "../pdf.type";
 import { parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance, parseBalanceAmount } from "../statementBalance";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const extractedData: CardStatementData = {
@@ -17,6 +18,12 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 				total: 0,
 				cardNumber: "",
 				transactions: [],
+				balance: buildStatementBalance({
+					currency: "SGD",
+					openingBalance: null,
+					closingBalance: null,
+					transactions: [],
+				}),
 			},
 		},
 		creditLimit: 0,
@@ -111,6 +118,12 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const transactionEndIdx = secondPage.blocks.findIndex((block) =>
 		block.lines.find((line) => line.text.includes("Total outstanding balance")),
 	);
+	const openingBalance = parseBalanceAmount(
+		secondPage.blocks[transactionStartIdx]?.lines.at(-1)?.text,
+	);
+	const closingBalance = parseBalanceAmount(
+		secondPage.blocks[transactionEndIdx]?.lines.at(-1)?.text,
+	);
 
 	const parseAmount = (amountStr: string) => {
 		const sign = amountStr.includes("+") ? 1 : -1;
@@ -159,11 +172,24 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 				description,
 			});
 		} else if (splitTransaction) {
-			const descriptionBlock = secondPage.blocks[i + 1];
-			const amountBlock = secondPage.blocks[i + 2];
+			let amountBlock: (typeof secondPage.blocks)[number] | undefined;
+			for (let j = i + 1; j <= i + 2; j++) {
+				const candidate = secondPage.blocks[j];
+				const candidateFirstLine = candidate?.lines[0]?.text;
+				if (
+					candidateFirstLine &&
+					parseTxnDate(candidateFirstLine, extractedData.statementDate)
+				) {
+					break;
+				}
+				if (candidate?.lines.at(-1)?.text.match(/\+?\d+.\d+/)) {
+					amountBlock = candidate;
+					break;
+				}
+			}
 			const description =
-				descriptionBlock?.lines
-					.concat(amountBlock?.lines.slice(0, 2) || [])
+				transactionBlock.lines
+					.slice(2)
 					.map((l) => l.text.trim())
 					.join(" ")
 					.trim() || "";
@@ -183,6 +209,16 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 				description,
 			});
 		}
+	}
+
+	const card = extractedData.cards["ca$hback"];
+	if (card) {
+		card.balance = buildStatementBalance({
+			currency,
+			openingBalance,
+			closingBalance,
+			transactions: card.transactions,
+		});
 	}
 
 	return extractedData;

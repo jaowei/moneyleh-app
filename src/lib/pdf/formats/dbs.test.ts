@@ -18,6 +18,14 @@ describe("pdf: dbs formats", () => {
 						expect(d.transactions).toBeArrayOfSize(20);
 					}
 					d.transactions.forEach(testATransaction);
+					expect(d.balance).toEqual({
+						currency: "SGD",
+						openingBalance: idx === 0 ? 444.12 : 758.59,
+						closingBalance: idx === 0 ? 10148.58 : 1693.32,
+						parsedTotal: idx === 0 ? 9704.46 : 934.73,
+						difference: 0,
+						status: "balanced",
+					});
 					// CR-suffixed amounts (bill payments, reversals) must keep their value
 					const credits = d.transactions
 						.filter((t) => t.amount > 0)

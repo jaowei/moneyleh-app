@@ -13,6 +13,15 @@ describe("pdf: Citibank statements", () => {
 			expect(cards[1]?.cardNumber.length).toBeGreaterThan(1);
 			expect(cards[0]?.transactions.length).toBe(39);
 			expect(cards[1]?.transactions.length).toBe(0);
+			expect(cards[0]?.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 201.89,
+				closingBalance: 1014.68,
+				parsedTotal: 812.79,
+				difference: 0,
+				status: "balanced",
+			});
+			expect(cards[1]?.balance.status).toBe("notCheckable");
 			cards[0]?.transactions.forEach((t) => {
 				testATransaction(t);
 			});
@@ -34,6 +43,14 @@ describe("pdf: Citibank statements", () => {
 			expect(cards.length).toBe(1);
 			expect(cards[0]?.cardNumber.length).toBeGreaterThan(1);
 			expect(cards[0]?.transactions.length).toBe(7);
+			expect(cards[0]?.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 690.13,
+				closingBalance: 653.19,
+				parsedTotal: -36.94,
+				difference: 0,
+				status: "balanced",
+			});
 			cards[0]?.transactions.forEach((t) => {
 				testATransaction(t);
 			});
@@ -60,6 +77,14 @@ describe("pdf: Citibank statements", () => {
 			expect(cards.length).toBe(1);
 			expect(cards[0]?.cardNumber).toBe("5425 5033 0100 4270");
 			expect(cards[0]?.transactions.length).toBe(1);
+			expect(cards[0]?.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 40.82,
+				closingBalance: 0,
+				parsedTotal: -40.82,
+				difference: 0,
+				status: "balanced",
+			});
 			cards[0]?.transactions.forEach((t) => {
 				testATransaction(t);
 			});

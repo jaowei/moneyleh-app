@@ -68,6 +68,8 @@ describe("/api/ui", () => {
 			expect(result.cardInfo.length).toBe(2);
 			expect(result.cardInfo[0].cardId).toBeNumber();
 			expect(result.cardInfo[0].cardName).toBeString();
+			expect(result.cardInfo[0].balance.currency).toBe("SGD");
+			expect(result.cardInfo[0].balance.status).toBeString();
 			// Portfolio stays parallel to the tabs, empty for card statements.
 			expect(result.portfolio).toBeArrayOfSize(2);
 			expect(result.portfolio[0]).toBeArrayOfSize(0);

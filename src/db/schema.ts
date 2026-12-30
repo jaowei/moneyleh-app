@@ -267,6 +267,45 @@ export type StatementOwnershipsSelectSchema = z.infer<
 	typeof statementOwnershipsSelectSchemaZ
 >;
 
+export const statementBalanceStatuses: [string, ...string[]] = [
+	"balanced",
+	"mismatch",
+	"notCheckable",
+];
+export const statementBalances = sqliteTable(
+	"statement_balances",
+	{
+		id: integer().primaryKey(),
+		statementId: integer("statement_id")
+			.references(() => statements.id, { onDelete: "cascade" })
+			.notNull(),
+		cardId: integer("card_id").references(() => cards.id),
+		cardName: text("card_name").notNull(),
+		currency: text().notNull(),
+		openingBalance: real("opening_balance"),
+		closingBalance: real("closing_balance"),
+		parsedTotal: real("parsed_total").notNull(),
+		difference: real(),
+		status: text({ enum: statementBalanceStatuses }).notNull(),
+		periodStart: text("period_start"),
+		periodEnd: text("period_end"),
+		// JSON blob for format-specific balance breakdowns.
+		extra: text(),
+		...timestamps,
+	},
+	(table) => [unique().on(table.statementId, table.cardName)],
+);
+export const statementBalancesInsertSchemaZ =
+	createInsertSchema(statementBalances);
+export const statementBalancesSelectSchemaZ =
+	createSelectSchema(statementBalances);
+export type StatementBalancesInsertSchema = z.infer<
+	typeof statementBalancesInsertSchemaZ
+>;
+export type StatementBalancesSelectSchema = z.infer<
+	typeof statementBalancesSelectSchemaZ
+>;
+
 export const transactionStatements = sqliteTable(
 	"transaction_statements",
 	{

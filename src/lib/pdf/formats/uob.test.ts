@@ -12,10 +12,26 @@ describe("pdf: uob formats", () => {
 					expect(d.transactions.length).toBe(10);
 					expect(d.total).toBe(-289.01);
 					d.transactions.forEach(testATransaction);
+					expect(d.balance).toEqual({
+						currency: "SGD",
+						openingBalance: 902.16,
+						closingBalance: 289.01,
+						parsedTotal: -613.15,
+						difference: 0,
+						status: "balanced",
+					});
 				} else {
 					expect(d.transactions.length).toBe(14);
 					expect(d.total).toBe(-345.9);
 					d.transactions.forEach(testATransaction);
+					expect(d.balance).toEqual({
+						currency: "SGD",
+						openingBalance: 1001.57,
+						closingBalance: 345.9,
+						parsedTotal: -655.67,
+						difference: 0,
+						status: "balanced",
+					});
 				}
 			});
 		} else {

@@ -44,10 +44,30 @@ export const MuPdfStructuredTextPageZ = z.object({
 });
 export type MuPdfStructuredTextPage = z.infer<typeof MuPdfStructuredTextPageZ>;
 
+export const statementBalanceStatusZ = z.enum([
+	"balanced",
+	"mismatch",
+	"notCheckable",
+]);
+export type StatementBalanceStatus = z.infer<typeof statementBalanceStatusZ>;
+
+export const statementBalanceZ = z.object({
+	currency: z.string().min(1),
+	openingBalance: z.number().nullable(),
+	closingBalance: z.number().nullable(),
+	/** Net balance change from parsed transactions: charges positive, credits negative. */
+	parsedTotal: z.number(),
+	/** parsedTotal - (closingBalance - openingBalance). Null when not checkable. */
+	difference: z.number().nullable(),
+	status: statementBalanceStatusZ,
+});
+export type StatementBalance = z.infer<typeof statementBalanceZ>;
+
 export interface CardData {
 	transactions: TransactionsInsertSchema[];
 	total: number;
 	cardNumber: string;
+	balance: StatementBalance;
 }
 
 export interface PointsData {

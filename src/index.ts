@@ -37,11 +37,11 @@ const routes = app
 	.route("/api/account", accountRoute)
 	.route("/api/card", cardRoute)
 	.route("/api/dashboard", dashboardRoute)
-	.route("/api/portfolio", portfolioRoute);
+	.route("/api/portfolio", portfolioRoute)
+	.route("/api/admin/statement", statementRoute);
 
 // all ui focused endpoints
 app.route("/api/ui", uiRoute);
-app.route("/api/admin/statement", statementRoute);
 
 // serve the frontend SPA build
 // hack to serve SPA

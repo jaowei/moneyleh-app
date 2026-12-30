@@ -11,6 +11,10 @@ import type {
 	PointsData,
 } from "../pdf.type.ts";
 import { pageHasText, parseTxnDate } from "../pdf.utils.ts";
+import {
+	buildStatementBalance,
+	parseBalanceAmount,
+} from "../statementBalance.ts";
 
 const getStatementDateCard = (blocks: MuPdfStructuredTextBlock[]) => {
 	const statementDataTableHeaderIdx = blocks.findIndex((block) =>
@@ -140,6 +144,8 @@ const processTransactions = (
 	statementDate: string,
 ) => {
 	const data: CardStatementData["cards"] = {};
+	const balanceInputs: Record<string, { opening?: number; closing?: number }> =
+		{};
 	let currentCardName = "";
 	let cardTxnIdx = -1;
 	for (const [currIdx, block] of blocks.entries()) {
@@ -158,22 +164,39 @@ const processTransactions = (
 					transactions: [],
 					total: 0,
 					cardNumber,
+					balance: buildStatementBalance({
+						currency,
+						openingBalance: null,
+						closingBalance: null,
+						transactions: [],
+					}),
 				};
+				balanceInputs[cardName] = {};
 				cardTxnIdx = currIdx + 1;
 			} else {
 				appLogger(`WARN: Card name could not be found`);
 			}
 		}
-		if (currIdx > cardTxnIdx && cardTxnIdx > 0) {
-			if (block.lines[0]?.text.includes("SUB-TOTAL:")) {
+		if (currIdx >= cardTxnIdx && cardTxnIdx > 0) {
+			if (block.lines[0]?.text.includes("PREVIOUS BALANCE")) {
+				const opening = parseBalanceAmount(block.lines[1]?.text);
+				const balanceInput = balanceInputs[currentCardName];
+				if (opening !== undefined && balanceInput) {
+					balanceInput.opening = opening;
+				}
+				continue;
+			} else if (block.lines[0]?.text.includes("SUB-TOTAL:")) {
 				const cardData = data[currentCardName];
-				// TODO: Figure out how to check for discrepancy rather than taking the statement value
-				// have to match even with the credit card payment transaction line
 				if (cardData && block.lines[1]) {
 					cardData.total = parseAmountCard(block.lines[1]) || 0;
 				}
 				continue;
 			} else if (block.lines[0]?.text.toLowerCase() === "total:") {
+				const closing = parseBalanceAmount(block.lines[1]?.text);
+				const balanceInput = balanceInputs[currentCardName];
+				if (closing !== undefined && balanceInput) {
+					balanceInput.closing = closing;
+				}
 				appLogger(`End of card transactions!`);
 				cardTxnIdx = -1;
 				continue;
@@ -244,6 +267,15 @@ const processTransactions = (
 				appLogger(`WARN: Could not find card transactions store`);
 			}
 		}
+	}
+	for (const [cardName, card] of Object.entries(data)) {
+		const inputs = balanceInputs[cardName] ?? {};
+		card.balance = buildStatementBalance({
+			currency,
+			openingBalance: inputs.opening ?? null,
+			closingBalance: inputs.closing ?? null,
+			transactions: card.transactions,
+		});
 	}
 	return data;
 };

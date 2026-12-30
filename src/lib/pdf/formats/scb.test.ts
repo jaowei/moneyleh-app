@@ -11,6 +11,14 @@ describe("pdf: scb formats", () => {
 			Object.values(data.cards).forEach((card) => {
 				card.transactions.forEach(testATransaction);
 				expect(card.transactions.length).toBe(9);
+				expect(card.balance).toEqual({
+					currency: "SGD",
+					openingBalance: 0,
+					closingBalance: 342.16,
+					parsedTotal: 342.16,
+					difference: 0,
+					status: "balanced",
+				});
 				// December rows of a January statement belong to the previous year
 				expect(card.transactions[0]?.transactionDate).toBe(
 					"2025-12-29T00:00:00.000Z",

@@ -13,6 +13,7 @@ import type {
 	PointsData,
 } from "../pdf.type";
 import { parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance } from "../statementBalance";
 
 const DATE_SEGMENT_RE = /^\d{1,2}\s+[A-Za-z]{3}$/;
 const AMOUNT_RE = /((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(CR)?/i;
@@ -290,7 +291,7 @@ const getSummary = (lines: OcrLine[], summaryX: number): ParsedSummary => ({
 	previousBalance: parseSummaryLabel(
 		lines,
 		summaryX,
-		/previous\s+statement\s+ba[il1]ance/i,
+		/prev\w*\s+s\w+\s+ba[il1]ance/i,
 	),
 	payments: parseSummaryLabel(
 		lines,
@@ -467,33 +468,12 @@ const extractDataCard: PdfFormatExtractor = (_dataToExtract, userId, doc) => {
 		userId,
 	);
 	const summary = getSummary(firstNameSegments, summaryX);
-	if (
-		summary.payments !== undefined &&
-		summary.purchases !== undefined &&
-		summary.gstCharges === 0 &&
-		summary.gstReversals === 0
-	) {
-		const expectedNet = summary.payments - summary.purchases;
-		const actualNet = transactions.reduce(
-			(sum, transaction) => sum + transaction.amount,
-			0,
-		);
-		if (Math.abs(expectedNet - actualNet) > 0.01) {
-			throw ParsingErrors.reconciliation(
-				"HSBC transactions do not match statement summary",
-			);
-		}
-		if (
-			summary.previousBalance !== undefined &&
-			summary.totalBalance !== undefined &&
-			Math.abs(summary.previousBalance + expectedNet - summary.totalBalance) >
-				0.01
-		) {
-			throw ParsingErrors.reconciliation(
-				"HSBC statement balances do not reconcile",
-			);
-		}
-	}
+	const balance = buildStatementBalance({
+		currency: "SGD",
+		openingBalance: summary.previousBalance ?? null,
+		closingBalance: summary.totalBalance ?? totalDue ?? null,
+		transactions,
+	});
 
 	const points = getPoints(firstNameSegments, summaryX);
 	return {
@@ -506,6 +486,7 @@ const extractDataCard: PdfFormatExtractor = (_dataToExtract, userId, doc) => {
 				transactions,
 				total: totalDue,
 				cardNumber,
+				balance,
 			},
 		},
 		points: points ? { [cardName]: points } : {},

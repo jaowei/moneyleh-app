@@ -8,6 +8,7 @@ import type {
 	StatementData,
 } from "../pdf.type";
 import { pageHasText, parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance, parseBalanceAmount } from "../statementBalance";
 
 type ProcessedPdfBlockCiti = MuPdfStructuredTextBlock & { text: string };
 
@@ -84,6 +85,12 @@ const getCardDetails = (processed: ProcessedPdfBlockCiti[]) => {
 				transactions: [],
 				total: cardTotalDue,
 				cardNumber: "",
+				balance: buildStatementBalance({
+					currency: "SGD",
+					openingBalance: null,
+					closingBalance: null,
+					transactions: [],
+				}),
 			};
 			cardPointsDetails[cardName] = {
 				startBalance: 0,
@@ -136,13 +143,30 @@ const walkLines = (block: ProcessedPdfBlockCiti, xCoordThreshold = 35) => {
 	return results;
 };
 
+const getOpeningBalance = (
+	blocks: ProcessedPdfBlockCiti[],
+	startIdx: number,
+	endIdx: number,
+) => {
+	for (let i = startIdx + 1; i < endIdx; i++) {
+		const compact = blocks[i]?.text.replace(/\s+/g, "") ?? "";
+		const match = compact.match(/BALANCEPREVIOUSSTATEMENT(-?[\d,]+\.\d{2})/i);
+		if (match?.[1]) {
+			return parseBalanceAmount(match[1]);
+		}
+	}
+	return undefined;
+};
+
 const processCardTransactions = (
 	blocks: ProcessedPdfBlockCiti[],
 	cardDetails: CardStatementData["cards"],
 	statementDate: string,
 	userId: string,
+	defaultOpening?: number,
 ) => {
 	const currency = "SGD";
+	const openings: Record<string, number | undefined> = {};
 
 	const splitBlockToTxn = (block: ProcessedPdfBlockCiti) => {
 		const txn = walkLines(block);
@@ -183,6 +207,7 @@ const processCardTransactions = (
 			(block, idx) => block.text.includes("GRAND TOTAL") && idx > startIdx,
 		);
 		if (endIdx < 0) return;
+		openings[cardName] = getOpeningBalance(blocks, startIdx, endIdx);
 		const txns = blocks.slice(startIdx + 1, endIdx).reduce(
 			(prev, block) => {
 				const txnDate = parseTxnDate(block.text.slice(0, 6), statementDate);
@@ -204,6 +229,14 @@ const processCardTransactions = (
 			cardDetails[cardName].transactions = txns;
 		}
 	});
+	for (const [cardName, card] of Object.entries(cardDetails)) {
+		card.balance = buildStatementBalance({
+			currency,
+			openingBalance: openings[cardName] ?? defaultOpening ?? null,
+			closingBalance: card.total,
+			transactions: card.transactions,
+		});
+	}
 };
 
 const processCardPoints = (
@@ -272,6 +305,24 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	return extractedData;
 };
 
+const getNoHeaderBalances = (processed: ProcessedPdfBlockCiti[]) => {
+	const currentBalanceIdx = processed.findIndex((block) =>
+		block.text.replace(/\s+/g, "").toUpperCase().startsWith("CURRENTBALANCE"),
+	);
+	if (currentBalanceIdx < 0) return {};
+	for (let i = currentBalanceIdx + 1; i < processed.length; i++) {
+		const compact = processed[i]?.text.replace(/\s+/g, "") ?? "";
+		const amounts = compact.match(/[\d,]+\.\d{2}/g);
+		if (amounts && amounts.length >= 2) {
+			return {
+				openingBalance: Number(amounts[0]?.replaceAll(",", "")),
+				closingBalance: Number(amounts.at(-1)?.replaceAll(",", "")),
+			};
+		}
+	}
+	return {};
+};
+
 const getCardDetailsNoHeader = (processed: ProcessedPdfBlockCiti[]) => {
 	const header = processed[3];
 	if (!header?.text.includes("Payment Due Date"))
@@ -283,11 +334,18 @@ const getCardDetailsNoHeader = (processed: ProcessedPdfBlockCiti[]) => {
 	const cardDetails: CardStatementData["cards"] = {};
 	let dueDate = "";
 	let statementDate = "";
+	const { openingBalance, closingBalance } = getNoHeaderBalances(processed);
 	if (matched?.[1] && matched?.[2]) {
 		cardDetails[matched[1]] = {
 			transactions: [],
-			total: 0,
+			total: closingBalance ?? 0,
 			cardNumber: matched[2],
+			balance: buildStatementBalance({
+				currency: "SGD",
+				openingBalance: null,
+				closingBalance: null,
+				transactions: [],
+			}),
 		};
 	} else {
 		throw ParsingErrors.cardDetails;
@@ -303,7 +361,7 @@ const getCardDetailsNoHeader = (processed: ProcessedPdfBlockCiti[]) => {
 			throw ParsingErrors.dueDate;
 		}
 	}
-	return { cardDetails, dueDate, statementDate };
+	return { cardDetails, dueDate, statementDate, openingBalance };
 };
 
 // the statement has no year, so assume the latest past occurrence of each date
@@ -342,8 +400,12 @@ const extractDataCardNoHeader: PdfFormatExtractor = (dataToExtract, userId) => {
 		data.blocks.map(consolidateBlockLines),
 	);
 
-	const { cardDetails, dueDate, statementDate } =
-		getCardDetailsNoHeader(processed);
+	const {
+		cardDetails,
+		dueDate,
+		statementDate,
+		openingBalance: summaryOpening,
+	} = getCardDetailsNoHeader(processed);
 	extractedData.cards = cardDetails;
 	extractedData.dueDate = dueDate;
 	extractedData.statementDate = statementDate;
@@ -362,6 +424,7 @@ const extractDataCardNoHeader: PdfFormatExtractor = (dataToExtract, userId) => {
 		cardDetails,
 		extractedData.dueDate || extractedData.statementDate,
 		userId,
+		summaryOpening,
 	);
 
 	return extractedData;

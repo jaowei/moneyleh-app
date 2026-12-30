@@ -12,6 +12,7 @@ import type {
 	PdfFormatExtractor,
 } from "../pdf.type";
 import { pageHasText, parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance, parseBalanceAmount } from "../statementBalance";
 
 const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	const parseCreditLimitAmount = (amount: string) => {
@@ -114,6 +115,8 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 	};
 	let currentCard: string | undefined;
 	let currency = "SGD";
+	const cardCurrencies: Record<string, string> = {};
+	const openingBalances: Record<string, number | undefined> = {};
 
 	const firstPageBlocks = dataToExtract[0]?.blocks;
 	if (!firstPageBlocks) {
@@ -144,7 +147,14 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 							transactions: [],
 							total: 0,
 							cardNumber: "",
+							balance: buildStatementBalance({
+								currency,
+								openingBalance: null,
+								closingBalance: null,
+								transactions: [],
+							}),
 						};
+						cardCurrencies[cardName] = currency;
 						if (cardNumBlock) {
 							const cardNum = cardNumBlock.lines[0]?.text;
 							if (cardNum) {
@@ -159,6 +169,13 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 			}
 
 			if (currentCard) {
+				if (firstLine.text.toUpperCase().startsWith("PREVIOUS BALANCE")) {
+					const opening = parseBalanceAmount(block.lines.at(-1)?.text);
+					if (opening !== undefined) {
+						openingBalances[currentCard] = opening;
+					}
+					return;
+				}
 				if (firstLine.text === "SUB TOTAL") {
 					currentCard = undefined;
 					return;
@@ -214,6 +231,24 @@ const extractDataCard: PdfFormatExtractor = (dataToExtract, userId) => {
 			}
 		});
 	});
+
+	const allBlocks = dataToExtract.flatMap((page) => page.blocks);
+	for (const [cardName, card] of Object.entries(extractedData.cards)) {
+		const closingBlock = allBlocks.find((block) => {
+			const firstLine = block.lines[0]?.text.toUpperCase() ?? "";
+			return (
+				firstLine.startsWith("TOTAL BALANCE FOR ") &&
+				firstLine.includes(cardName.toUpperCase())
+			);
+		});
+		const closing = parseBalanceAmount(closingBlock?.lines.at(-1)?.text);
+		card.balance = buildStatementBalance({
+			currency: cardCurrencies[cardName] ?? currency,
+			openingBalance: openingBalances[cardName] ?? null,
+			closingBalance: closing ?? null,
+			transactions: card.transactions,
+		});
+	}
 	return extractedData;
 };
 

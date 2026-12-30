@@ -16,6 +16,7 @@ import {
 	holdings,
 	securities,
 	securityToStatementMappers,
+	statementBalances,
 	statementOwnerships,
 	statements,
 	type TransactionsUpdateSchema,
@@ -152,6 +153,78 @@ describe("/api/transaction", () => {
 				...jsonHeader,
 			});
 			expect(res.status).toBe(201);
+		});
+
+		test("persists card balance and returns statement detail", async () => {
+			const statementDate = "2026-08-20T00:00:00.000Z";
+			const balance = {
+				currency: "SGD",
+				openingBalance: 100,
+				closingBalance: 150,
+				parsedTotal: 50,
+				difference: 0,
+				status: "balanced" as const,
+			};
+			const payload: PostTransactionPayload = {
+				transactions: [{ ...testTransaction, accountId: undefined, cardId: 1 }],
+				statementInfo: { statementDate, statementOwnershipId: 1 },
+				cardInfo: { cardId: 1, cardName: "test-card", balance },
+				companyId: 1,
+			};
+			const res = await app.request("/api/transaction", {
+				method: "POST",
+				body: JSON.stringify(payload),
+				...jsonHeader,
+			});
+			expect(res.status).toBe(201);
+
+			const statement = (
+				await db
+					.select()
+					.from(statements)
+					.where(eq(statements.statementDate, statementDate))
+			)[0];
+			if (!statement) throw new Error("statement not persisted");
+			const balanceRows = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(balanceRows).toHaveLength(1);
+			expect(balanceRows[0]?.openingBalance).toBe(100);
+			expect(balanceRows[0]?.closingBalance).toBe(150);
+			expect(balanceRows[0]?.parsedTotal).toBe(50);
+			expect(balanceRows[0]?.status).toBe("balanced");
+			expect(balanceRows[0]?.periodEnd).toBe(statementDate);
+
+			mockSession(testUser.id);
+			const detailRes = await app.request(
+				`/api/admin/statement/${statement.id}`,
+			);
+			expect(detailRes.status).toBe(200);
+			const detail = (await detailRes.json()) as any;
+			expect(detail.data.id).toBe(statement.id);
+			expect(detail.data.balances).toHaveLength(1);
+			expect(detail.data.balances[0].difference).toBe(0);
+			expect(detail.data.transactions).toHaveLength(1);
+			expect(detail.data.transactions[0].description).toBe(
+				testTransaction.description,
+			);
+
+			getSessionSpy.mockResolvedValue(null as never);
+			const unauthRes = await app.request(
+				`/api/admin/statement/${statement.id}`,
+			);
+			expect(unauthRes.status).toBe(401);
+
+			const delRes = await app.request(`/api/admin/statement/${statement.id}`, {
+				method: "DELETE",
+			});
+			expect(delRes.status).toBe(200);
+			const remainingBalances = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(remainingBalances).toHaveLength(0);
 		});
 
 		test("does not insert into db: no transactions", async () => {
