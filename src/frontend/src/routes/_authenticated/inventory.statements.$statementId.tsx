@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { BackfillStatementBalance } from "../../components/BackfillStatementBalance.tsx";
 import {
 	formatStatementBalance,
 	StatementBalanceBadge,
@@ -136,7 +137,13 @@ function StatementDetailComponent() {
 			</div>
 
 			<section className="flex flex-col gap-3">
-				<h2 className="text-xl font-semibold">Balance check</h2>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<h2 className="text-xl font-semibold">Balance check</h2>
+					<BackfillStatementBalance
+						statementId={statement.id}
+						hasBalance={statement.balances.length > 0}
+					/>
+				</div>
 				{statement.balances.length === 0 ? (
 					<div role="status" className="alert alert-ghost">
 						<span>No balance check recorded for this statement.</span>

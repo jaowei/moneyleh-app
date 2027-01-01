@@ -338,6 +338,9 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 	};
 	let currentCurrency = "SGD";
 	let currentAccount: string | undefined;
+	const balanceInputs: Record<string, { opening?: number; closing?: number }> =
+		{};
+	const accountCurrencies: Record<string, string> = {};
 	for (const data of dataToExtract) {
 		pageNum++;
 		const { blocks } = data;
@@ -365,8 +368,25 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 				if (lastLineOfBlock.text.length > 5) {
 					currentCurrency = lastLineOfBlock.text.slice(0, 3);
 				}
+				if (currentAccount) {
+					accountCurrencies[currentAccount] = currentCurrency;
+					const input = balanceInputs[currentAccount] ?? {};
+					balanceInputs[currentAccount] = input;
+					const opening = parseBalanceAmount(lastLineOfBlock.text);
+					if (opening !== undefined && input.opening === undefined) {
+						input.opening = opening;
+					}
+				}
 				dataIdx.transactions = blockIdx + 1;
 			} else if (firstLineOfBlock.text.includes("Balance Carried Forward")) {
+				if (currentAccount) {
+					const input = balanceInputs[currentAccount] ?? {};
+					balanceInputs[currentAccount] = input;
+					const closing = parseBalanceAmount(lastLineOfBlock.text);
+					if (closing !== undefined) {
+						input.closing = closing;
+					}
+				}
 				dataIdx.transactions = -1;
 			} else {
 				const accountNumMatch =
@@ -382,6 +402,12 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 						extractedData.accounts[accountName] = {
 							transactions: [],
 							accountNumber,
+							balance: buildStatementBalance({
+								currency: currentCurrency,
+								openingBalance: null,
+								closingBalance: null,
+								transactions: [],
+							}),
 						};
 					}
 				}
@@ -453,6 +479,16 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 		});
 	}
 
+	for (const [accountName, account] of Object.entries(extractedData.accounts)) {
+		const inputs = balanceInputs[accountName] ?? {};
+		account.balance = buildStatementBalance({
+			currency: accountCurrencies[accountName] ?? "SGD",
+			openingBalance: inputs.opening ?? null,
+			closingBalance: inputs.closing ?? null,
+			transactions: account.transactions,
+			netMovementSign: 1,
+		});
+	}
 	return extractedData;
 };
 

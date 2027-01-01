@@ -37,12 +37,12 @@ import {
 	deleteTransactions,
 	findUserOrThrow,
 } from "./route.utils.ts";
+import { upsertStatementBalance } from "./statementBalance.utils.ts";
 import {
 	assignEntityToUser,
 	getSplitBalances,
 	getSplitTagTotals,
 	getSplitTransactions,
-	insertStatementBalance,
 	insertStatementRow,
 	insertStatementTransactions,
 	type PersistTransactionsResult,
@@ -89,6 +89,7 @@ const accountInfoPayloadZ = z
 				"accountInfo.accountId must be a number. The statement was not linked to an account before saving.",
 		}),
 		accountName: z.string(),
+		balance: statementBalanceZ.optional(),
 	})
 	.optional();
 const holdingPayloadZ = z.object({
@@ -254,11 +255,24 @@ export const transactionRoute = new Hono()
 					cardInfo,
 				});
 
-				insertStatementBalance(tx, {
-					statementId: statement.id,
-					statementDate: statementInfo.statementDate,
-					cardInfo,
-				});
+				if (cardInfo) {
+					upsertStatementBalance(tx, {
+						statementId: statement.id,
+						statementDate: statementInfo.statementDate,
+						cardId: cardInfo.cardId,
+						entityName: cardInfo.cardName,
+						balance: cardInfo.balance,
+					});
+				}
+				if (accountInfo) {
+					upsertStatementBalance(tx, {
+						statementId: statement.id,
+						statementDate: statementInfo.statementDate,
+						accountId: accountInfo.accountId,
+						entityName: accountInfo.accountName,
+						balance: accountInfo.balance,
+					});
+				}
 
 				if (transactionsToInsert.length) {
 					appLogger("Processing transactions...");

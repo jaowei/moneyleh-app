@@ -292,6 +292,169 @@ describe("/api/transaction", () => {
 			expect(remainingBalances).toHaveLength(0);
 		});
 
+		test("backfills balance for an existing card statement from PDF", async () => {
+			const ownership = (
+				await db
+					.select()
+					.from(statementOwnerships)
+					.where(
+						eq(statementOwnerships.identifier, "DBS ALTITUDE VISA SIGNATURE"),
+					)
+			)[0];
+			if (!ownership?.cardId) throw new Error("ownership not seeded");
+			const statementDate = "2025-09-12T00:00:00.000Z";
+			const statement = (
+				await db
+					.insert(statements)
+					.values({
+						statementDate,
+						userId: testUser.id,
+						statementOwnershipId: ownership.id,
+					})
+					.returning()
+			)[0];
+			if (!statement) throw new Error("statement not inserted");
+
+			mockSession(testUser.id);
+			const postPdf = (filePath: string) => {
+				const form = new FormData();
+				form.append("file", Bun.file(filePath));
+				return app.request(`/api/admin/statement/${statement.id}/recheck`, {
+					method: "POST",
+					body: form,
+				});
+			};
+
+			const res = await postPdf("./test-files/dbsCard-fx-reissue.pdf");
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as any;
+			expect(body.data.balance.status).toBe("balanced");
+			expect(body.data.balance.openingBalance).toBe(444.12);
+			expect(body.data.balance.closingBalance).toBe(10148.58);
+
+			const balanceRows = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(balanceRows).toHaveLength(1);
+			expect(balanceRows[0]?.cardId).toBe(ownership.cardId);
+			expect(balanceRows[0]?.status).toBe("balanced");
+
+			// Re-uploading the same PDF updates the existing row rather than duplicating.
+			const secondRes = await postPdf("./test-files/dbsCard-fx-reissue.pdf");
+			expect(secondRes.status).toBe(200);
+			const updatedRows = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(updatedRows).toHaveLength(1);
+
+			const mismatchRes = await postPdf("./test-files/trustCard.pdf");
+			expect(mismatchRes.status).toBe(400);
+			expect(await mismatchRes.text()).toInclude("does not match");
+		});
+
+		test("backfills balance for an existing account statement from PDF", async () => {
+			const ownership = (
+				await db
+					.select()
+					.from(statementOwnerships)
+					.where(eq(statementOwnerships.identifier, "My Account"))
+			)[0];
+			if (!ownership?.accountId)
+				throw new Error("account ownership not seeded");
+			const statementDate = "2025-09-30T00:00:00.000Z";
+			const statement = (
+				await db
+					.insert(statements)
+					.values({
+						statementDate,
+						userId: testUser.id,
+						statementOwnershipId: ownership.id,
+					})
+					.returning()
+			)[0];
+			if (!statement) throw new Error("statement not inserted");
+
+			mockSession(testUser.id);
+			const form = new FormData();
+			form.append("file", Bun.file("./test-files/dbsAccountStatement.pdf"));
+			const res = await app.request(
+				`/api/admin/statement/${statement.id}/recheck`,
+				{ method: "POST", body: form },
+			);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as any;
+			expect(body.data.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 1196.44,
+				closingBalance: 1306.88,
+				parsedTotal: 110.44,
+				difference: 0,
+				status: "balanced",
+			});
+
+			const balanceRows = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(balanceRows).toHaveLength(1);
+			expect(balanceRows[0]?.accountId).toBe(ownership.accountId);
+			expect(balanceRows[0]?.cardId).toBeNull();
+			expect(balanceRows[0]?.status).toBe("balanced");
+		});
+
+		test("persists account balance when saving an account statement", async () => {
+			const ownership = (
+				await db
+					.select()
+					.from(statementOwnerships)
+					.where(eq(statementOwnerships.identifier, "My Account"))
+			)[0];
+			if (!ownership?.accountId)
+				throw new Error("account ownership not seeded");
+			const statementDate = "2026-08-22T00:00:00.000Z";
+			const balance = {
+				currency: "SGD",
+				openingBalance: 10,
+				closingBalance: 25,
+				parsedTotal: 15,
+				difference: 0,
+				status: "balanced" as const,
+			};
+			const payload: PostTransactionPayload = {
+				transactions: [{ ...testTransaction, accountId: ownership.accountId }],
+				statementInfo: { statementDate, statementOwnershipId: ownership.id },
+				accountInfo: {
+					accountId: ownership.accountId,
+					accountName: "My Account",
+					balance,
+				},
+				companyId: 1,
+			};
+			const res = await app.request("/api/transaction", {
+				method: "POST",
+				body: JSON.stringify(payload),
+				...jsonHeader,
+			});
+			expect(res.status).toBe(201);
+			const statement = (
+				await db
+					.select()
+					.from(statements)
+					.where(eq(statements.statementDate, statementDate))
+			)[0];
+			if (!statement) throw new Error("statement not persisted");
+			const balanceRows = await db
+				.select()
+				.from(statementBalances)
+				.where(eq(statementBalances.statementId, statement.id));
+			expect(balanceRows).toHaveLength(1);
+			expect(balanceRows[0]?.accountId).toBe(ownership.accountId);
+			expect(balanceRows[0]?.openingBalance).toBe(10);
+			expect(balanceRows[0]?.closingBalance).toBe(25);
+		});
+
 		test("does not insert into db: no transactions", async () => {
 			const res = await app.request("/api/transaction", {
 				method: "POST",

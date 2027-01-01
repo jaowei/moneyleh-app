@@ -22,6 +22,30 @@ describe("pdf: CPF statement", () => {
 			data.accounts.ordinaryAccount.transactions.forEach(testATransaction);
 			data.accounts.specialAccount.transactions.forEach(testATransaction);
 			data.accounts.medisaveAccount.transactions.forEach(testATransaction);
+			expect(data.accounts.ordinaryAccount.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 55827.68,
+				closingBalance: 56582.47,
+				parsedTotal: 754.79,
+				difference: 0,
+				status: "balanced",
+			});
+			expect(data.accounts.specialAccount.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 24830.02,
+				closingBalance: 25313.88,
+				parsedTotal: 483.86,
+				difference: 0,
+				status: "balanced",
+			});
+			expect(data.accounts.medisaveAccount.balance).toEqual({
+				currency: "SGD",
+				openingBalance: 35000.77,
+				closingBalance: 34917.12,
+				parsedTotal: -83.65,
+				difference: 0,
+				status: "balanced",
+			});
 		} else {
 			throw Error();
 		}

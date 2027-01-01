@@ -280,6 +280,8 @@ export const statementBalances = sqliteTable(
 			.references(() => statements.id, { onDelete: "cascade" })
 			.notNull(),
 		cardId: integer("card_id").references(() => cards.id),
+		accountId: integer("account_id").references(() => accounts.id),
+		// Card or account name printed on the statement.
 		cardName: text("card_name").notNull(),
 		currency: text().notNull(),
 		openingBalance: real("opening_balance"),

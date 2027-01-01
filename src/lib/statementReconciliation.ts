@@ -8,6 +8,7 @@ export type ReconciliationTransaction = {
 
 export type ReconciliationBalance = {
 	cardId?: number | null;
+	accountId?: number | null;
 	cardName: string;
 	currency: string;
 	openingBalance: number | null;
@@ -47,9 +48,6 @@ const round2 = (value: number) => {
 	return rounded === 0 ? 0 : rounded;
 };
 
-const netChange = (transaction: ReconciliationTransaction) =>
-	-transaction.amount;
-
 export const buildStatementReconciliation = ({
 	balance,
 	linkedTransactions,
@@ -63,6 +61,8 @@ export const buildStatementReconciliation = ({
 	periodStart: string | null;
 	periodEnd: string;
 }): StatementReconciliation => {
+	const netChange = (transaction: ReconciliationTransaction) =>
+		balance.accountId != null ? transaction.amount : -transaction.amount;
 	const linked = linkedTransactions.filter(
 		(transaction) => transaction.currency === balance.currency,
 	);

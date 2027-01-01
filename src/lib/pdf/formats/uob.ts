@@ -364,6 +364,12 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 			extractedData.accounts[accountDetails.accountName] = {
 				transactions: [],
 				accountNumber: accountDetails.accountNumber,
+				balance: buildStatementBalance({
+					currency: "SGD",
+					openingBalance: null,
+					closingBalance: null,
+					transactions: [],
+				}),
 			};
 		}
 		const statementDate = getStatementDate(firstPage);
@@ -401,9 +407,33 @@ const extractDataAccount: PdfFormatExtractor = (dataToExtract, userId) => {
 			}
 		}
 
-		// TODO: Balance check
-		// const begBalanceBlock = remainingBlocks.at(transactionsStartIdx)
-		// const totalAmountBlock = remainingBlocks.at(transactionEndIdx)
+		const lastAmountFromLines = (lines: MuPdfStructuredLine[] | undefined) => {
+			if (!lines) return undefined;
+			for (let i = lines.length - 1; i >= 0; i--) {
+				const amount = parseBalanceAmount(lines[i]?.text);
+				if (amount !== undefined) return amount;
+			}
+			return undefined;
+		};
+		const openingBlock = remainingBlocks
+			.slice(accountHeaderIdx, transactionEndIdx)
+			.find((block) =>
+				block.lines.some((line) => line.text.includes("BALANCE B/F")),
+			);
+		const opening = lastAmountFromLines(openingBlock?.lines);
+		const closing = lastAmountFromLines(
+			remainingBlocks[transactionEndIdx]?.lines,
+		);
+		const account = extractedData.accounts[accountName];
+		if (account) {
+			account.balance = buildStatementBalance({
+				currency,
+				openingBalance: opening ?? null,
+				closingBalance: closing ?? null,
+				transactions: account.transactions,
+				netMovementSign: 1,
+			});
+		}
 	});
 
 	return extractedData;

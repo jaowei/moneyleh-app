@@ -253,6 +253,7 @@ export const uiRoute = new Hono()
 		const accountInfo: {
 			accountId: number | undefined;
 			accountName: string;
+			balance?: StatementBalance;
 		}[] = [];
 		const statementInfo: StatementInfo = {
 			statementDate: statementData.data.statementDate,
@@ -334,6 +335,7 @@ export const uiRoute = new Hono()
 					accountInfo.push({
 						accountId,
 						accountName,
+						balance: data.balance,
 					});
 
 					const taggedTxns = await tagTransactions(data.transactions);

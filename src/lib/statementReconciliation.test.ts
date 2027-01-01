@@ -94,6 +94,31 @@ describe("statement reconciliation", () => {
 		expect(result.candidates[0]?.kind).toBe("outsidePeriod");
 	});
 
+	test("uses account sign convention where deposits are positive", () => {
+		const accountBalance = {
+			...balance,
+			cardId: null,
+			accountId: 3,
+			openingBalance: 100,
+			closingBalance: 150,
+		};
+		const result = buildStatementReconciliation({
+			balance: accountBalance,
+			linkedTransactions: [txn(1, 50)],
+			unlinkedTransactions: [txn(2, 20, { description: "manual deposit" })],
+			periodStart: null,
+			periodEnd: "2026-08-20T00:00:00.000Z",
+		});
+		expect(result.difference).toBe(20);
+		expect(result.unlinkedTotal).toBe(20);
+		expect(result.candidates[0]).toMatchObject({
+			transactionId: 2,
+			netChange: 20,
+			improvement: 20,
+			differenceAfterRemoval: 0,
+		});
+	});
+
 	test("ignores other currencies and is not checkable without both balances", () => {
 		const otherCurrency = buildStatementReconciliation({
 			balance,

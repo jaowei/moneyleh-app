@@ -119,6 +119,14 @@ describe("/api/ui", () => {
 			expect(result.taggedTransactions[1].length).toBe(0);
 			expect(result.portfolio).toBeArrayOfSize(2);
 			expect(result.portfolio[0]).toBeArrayOfSize(0);
+			expect(result.accountInfo[0].balance).toEqual({
+				currency: "SGD",
+				openingBalance: 1196.44,
+				closingBalance: 1306.88,
+				parsedTotal: 110.44,
+				difference: 0,
+				status: "balanced",
+			});
 		});
 		test("file upload: parse transactions account cpf", async () => {
 			const formData = getCompleteFormData("./test-files/cpf.pdf");

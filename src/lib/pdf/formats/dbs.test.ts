@@ -59,10 +59,28 @@ describe("pdf: dbs formats", () => {
 					(t) => isNaN(t.amount),
 				);
 				expect(hasBadAmount).toBeFalse();
+				expect(data.accounts["My Account"]?.balance).toEqual({
+					currency: "SGD",
+					openingBalance: 1196.44,
+					closingBalance: 1306.88,
+					parsedTotal: 110.44,
+					difference: 0,
+					status: "balanced",
+				});
 				expect(
 					data.accounts["Supplementary Retirement Scheme Account"]
 						?.transactions,
 				).toBeArrayOfSize(0);
+				expect(
+					data.accounts["Supplementary Retirement Scheme Account"]?.balance,
+				).toEqual({
+					currency: "SGD",
+					openingBalance: 1,
+					closingBalance: 1,
+					parsedTotal: 0,
+					difference: 0,
+					status: "balanced",
+				});
 			} else {
 				throw Error();
 			}

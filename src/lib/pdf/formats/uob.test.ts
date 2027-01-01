@@ -47,6 +47,14 @@ describe("pdf: uob formats", () => {
 			Object.values(data.accounts).forEach((d) => {
 				expect(d.transactions.length).toBe(12);
 				d.transactions.forEach(testATransaction);
+				expect(d.balance).toEqual({
+					currency: "SGD",
+					openingBalance: 0,
+					closingBalance: 11094.35,
+					parsedTotal: 11094.35,
+					difference: 0,
+					status: "balanced",
+				});
 				expect(
 					d.transactions.every((t) =>
 						/^\d{4}-\d{2}-\d{2}T/.test(t.transactionDate),

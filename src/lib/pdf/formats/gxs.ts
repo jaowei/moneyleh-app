@@ -8,6 +8,7 @@ import type {
 	StatementData,
 } from "../pdf.type";
 import { parseTxnDate } from "../pdf.utils";
+import { buildStatementBalance, parseBalanceAmount } from "../statementBalance";
 
 const parseGxsDate = (dateString: string) => {
 	const parsed = parseDateString(dateString, "D MMM YYYY");
@@ -38,7 +39,10 @@ const getAccountTransactions = (
 	accountNumber?: string,
 ) => {
 	let currentAccount = "";
-	const accountsInfo: Record<string, { startIdx: number; endIdx: number }> = {};
+	const accountsInfo: Record<
+		string,
+		{ startIdx: number; endIdx: number; closing?: number }
+	> = {};
 
 	for (const [idx, block] of allLines.entries()) {
 		const isTxnHeader = block.length === 5 && block[0]?.text.includes("Date");
@@ -49,6 +53,10 @@ const getAccountTransactions = (
 			const acc = accountsInfo[currentAccount];
 			if (acc) {
 				acc.endIdx = idx;
+				const closing = parseBalanceAmount(block.at(-1)?.text);
+				if (closing !== undefined) {
+					acc.closing = closing;
+				}
 			}
 		}
 
@@ -115,9 +123,35 @@ const getAccountTransactions = (
 				currency: "SGD",
 			};
 		});
+		let opening: number | undefined;
+		for (let j = idxs.startIdx; j < idxs.endIdx; j++) {
+			const block = allLines[j];
+			if (!block) continue;
+			const openingLine = block.find((line) =>
+				/opening balance/i.test(line.text),
+			);
+			if (!openingLine) continue;
+			opening = parseBalanceAmount(openingLine.text);
+			if (opening === undefined) {
+				const nextAmountLine = block
+					.slice(block.indexOf(openingLine) + 1)
+					.find((line) => parseBalanceAmount(line.text) !== undefined);
+				opening = parseBalanceAmount(
+					nextAmountLine?.text ?? block.at(-1)?.text,
+				);
+			}
+			if (opening !== undefined) break;
+		}
 		accounts[accountName] = {
 			transactions,
 			accountNumber: accountNumber || "",
+			balance: buildStatementBalance({
+				currency: "SGD",
+				openingBalance: opening ?? null,
+				closingBalance: idxs.closing ?? null,
+				transactions,
+				netMovementSign: 1,
+			}),
 		};
 	});
 	return accounts;

@@ -22,11 +22,15 @@ export const buildStatementBalance = ({
 	openingBalance,
 	closingBalance,
 	transactions,
+	// Card transactions store charges as negative; account statements store
+	// deposits as positive. This multiplier turns an amount into balance change.
+	netMovementSign = -1,
 }: {
 	currency: string;
 	openingBalance: number | null | undefined;
 	closingBalance: number | null | undefined;
 	transactions: TransactionsInsertSchema[];
+	netMovementSign?: 1 | -1;
 }): StatementBalance => {
 	const opening = openingBalance ?? null;
 	const closing = closingBalance ?? null;
@@ -35,7 +39,10 @@ export const buildStatementBalance = ({
 			.filter((transaction) => transaction.currency === currency)
 			.reduce(
 				(sum, transaction) =>
-					sum - (Number.isFinite(transaction.amount) ? transaction.amount : 0),
+					sum +
+					(Number.isFinite(transaction.amount)
+						? transaction.amount * netMovementSign
+						: 0),
 				0,
 			),
 	);

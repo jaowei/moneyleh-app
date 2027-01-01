@@ -420,7 +420,7 @@ const TabContent = ({
 	const resolvedCardInfo = cardInfo[idx]
 		? { ...cardInfo[idx], cardId: cardInfo[idx].cardId ?? linkedEntityId }
 		: undefined;
-	const cardBalance = cardInfo[idx]?.balance;
+	const entityBalance = cardInfo[idx]?.balance ?? accountInfo[idx]?.balance;
 
 	const handleSaveTransactionsClick = async () => {
 		if (statementOwnerId == null || !user?.id) throw new Error();
@@ -482,33 +482,33 @@ const TabContent = ({
 
 	return (
 		<div className="flex flex-col gap-6">
-			{cardBalance && (
+			{entityBalance && (
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-sm font-medium">Statement balance check</span>
-					<StatementBalanceBadge balance={cardBalance} />
-					{cardBalance.status === "mismatch" &&
-						cardBalance.openingBalance !== null &&
-						cardBalance.closingBalance !== null && (
+					<StatementBalanceBadge balance={entityBalance} />
+					{entityBalance.status === "mismatch" &&
+						entityBalance.openingBalance !== null &&
+						entityBalance.closingBalance !== null && (
 							<span className="text-xs text-base-content/70">
 								Closing{" "}
 								{formatStatementBalance(
-									cardBalance.closingBalance,
-									cardBalance.currency,
+									entityBalance.closingBalance,
+									entityBalance.currency,
 								)}{" "}
 								− opening{" "}
 								{formatStatementBalance(
-									cardBalance.openingBalance,
-									cardBalance.currency,
+									entityBalance.openingBalance,
+									entityBalance.currency,
 								)}{" "}
 								={" "}
 								{formatStatementBalance(
-									cardBalance.closingBalance - cardBalance.openingBalance,
-									cardBalance.currency,
+									entityBalance.closingBalance - entityBalance.openingBalance,
+									entityBalance.currency,
 								)}
 								, parsed transactions total{" "}
 								{formatStatementBalance(
-									cardBalance.parsedTotal,
-									cardBalance.currency,
+									entityBalance.parsedTotal,
+									entityBalance.currency,
 								)}
 							</span>
 						)}
@@ -664,7 +664,9 @@ export default function UploadViewer({
 						fileUploadRes.statementInfo.statementOwnerIds[idx];
 					const txnCount = transactionsPerAccount.length;
 					const holdingCount = fileUploadRes.portfolio[idx]?.length ?? 0;
-					const cardBalance = fileUploadRes.cardInfo[idx]?.balance;
+					const entityBalance =
+						fileUploadRes.cardInfo[idx]?.balance ??
+						fileUploadRes.accountInfo[idx]?.balance;
 
 					const typeBadge = isBroker ? (
 						<span className="badge badge-primary badge-xs ml-1">Broker</span>
@@ -704,9 +706,9 @@ export default function UploadViewer({
 									{holdingCount} holdings
 								</span>
 							)}
-							{cardBalance && (
+							{entityBalance && (
 								<span className="ml-1">
-									<StatementBalanceBadge balance={cardBalance} />
+									<StatementBalanceBadge balance={entityBalance} />
 								</span>
 							)}
 							{statusBadge}

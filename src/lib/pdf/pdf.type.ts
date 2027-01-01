@@ -80,6 +80,7 @@ export interface PointsData {
 
 interface AccountDataBase {
 	transactions: TransactionsInsertSchema[];
+	balance: StatementBalance;
 }
 
 interface AccountData extends AccountDataBase {

@@ -4,7 +4,6 @@ import { docTrainerPool } from "..";
 import { user } from "../db/auth-schema";
 import { db } from "../db/db";
 import {
-	statementBalances,
 	statements,
 	type TransactionSharesInsertSchema,
 	tags as tagsDb,
@@ -19,7 +18,6 @@ import {
 } from "../db/schema";
 import type { DocumentToAdd } from "../lib/descriptionTagger/base-classifier";
 import { appLogger } from "../lib/logger";
-import type { StatementBalance } from "../lib/pdf/pdf.type";
 import type { DbTransaction } from "./holdings.utils";
 import { withPagination } from "./route.utils";
 import type { TransactionFromUIItem } from "./transaction";
@@ -86,42 +84,6 @@ export const insertStatementRow = (
 	}
 	appLogger(`Inserted statement for user ${userId}, ${name ?? "unknown"}`);
 	return inserted;
-};
-
-export const insertStatementBalance = (
-	tx: DbTransaction,
-	{
-		statementId,
-		statementDate,
-		cardInfo,
-	}: {
-		statementId: number;
-		statementDate: string;
-		cardInfo?: {
-			cardId: number;
-			cardName: string;
-			balance?: StatementBalance;
-		};
-	},
-) => {
-	if (!cardInfo?.balance) return;
-	const balance = cardInfo.balance;
-	tx.insert(statementBalances)
-		.values({
-			statementId,
-			cardId: cardInfo.cardId,
-			cardName: cardInfo.cardName,
-			currency: balance.currency,
-			openingBalance: balance.openingBalance,
-			closingBalance: balance.closingBalance,
-			parsedTotal: balance.parsedTotal,
-			difference: balance.difference,
-			status: balance.status,
-			periodEnd: statementDate,
-		})
-		.returning()
-		.all();
-	appLogger(`Persisted balance check for card ${cardInfo.cardName}`);
 };
 
 /**

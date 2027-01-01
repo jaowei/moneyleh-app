@@ -1,0 +1,1 @@
+ALTER TABLE `statement_balances` ADD `account_id` integer REFERENCES accounts(id);
