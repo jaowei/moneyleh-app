@@ -6,36 +6,36 @@ describe("PDF utils", () => {
 	describe("parse transaction dates", () => {
 		describe("all caps dates", () => {
 			test("transaction in previous year", () => {
-				const date = extendedDayjs().month(0); // jan statement
+				const date = extendedDayjs("2026-01-15T00:00:00.000Z"); // jan statement
 				const result = parseTxnDate("12 DEC", date.toISOString());
-				expect(result).toInclude(`${date.year() - 1}-12-12`);
+				expect(result).toInclude("2025-12-12");
 			});
 			test("single digit days", () => {
-				const date = extendedDayjs();
+				const date = extendedDayjs("2026-01-15T00:00:00.000Z");
 				const result = parseTxnDate("1 JAN", date.toISOString());
-				expect(result).toInclude(`${date.year()}-01-01`);
+				expect(result).toInclude("2026-01-01");
 			});
 			test("double digit days", () => {
-				const date = extendedDayjs();
+				const date = extendedDayjs("2026-01-15T00:00:00.000Z");
 				const result = parseTxnDate("11 JAN", date.toISOString());
-				expect(result).toInclude(`${date.year()}-01-11`);
+				expect(result).toInclude("2026-01-11");
 			});
 		});
 		describe("pascal case dates", () => {
 			test("transaction in previous year", () => {
-				const date = extendedDayjs().month(0); // jan statement
+				const date = extendedDayjs("2026-01-15T00:00:00.000Z"); // jan statement
 				const result = parseTxnDate("12 Dec", date.toISOString());
-				expect(result).toInclude(`${date.year() - 1}-12-12`);
+				expect(result).toInclude("2025-12-12");
 			});
 			test("single digit days", () => {
-				const date = extendedDayjs();
+				const date = extendedDayjs("2026-12-20T00:00:00.000Z");
 				const result = parseTxnDate("1 Dec", date.toISOString());
-				expect(result).toInclude(`${date.year()}-12-01`);
+				expect(result).toInclude("2026-12-01");
 			});
 			test("double digit days", () => {
-				const date = extendedDayjs();
+				const date = extendedDayjs("2026-12-20T00:00:00.000Z");
 				const result = parseTxnDate("11 Dec", date.toISOString());
-				expect(result).toInclude(`${date.year()}-12-11`);
+				expect(result).toInclude("2026-12-11");
 			});
 		});
 	});
