@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import React, {
 	type ChangeEvent,
 	type Dispatch,
@@ -33,6 +34,10 @@ import {
 import { EditableCell } from "./EditableCell.tsx";
 import { EntityLinkPanel } from "./EntityLinkPanel.tsx";
 import { PortfolioTable } from "./PortfolioTable.tsx";
+import {
+	formatStatementBalance,
+	StatementBalanceBadge,
+} from "./StatementBalanceBadge.tsx";
 import { TagPicker, TagPickerModal, type UiTag } from "./TagPicker.tsx";
 import { TagTableViewer } from "./TagTableViewer.tsx";
 import {
@@ -57,7 +62,8 @@ interface TransactionViewerTabContentProps {
 	statementOwnerId: number | null | undefined;
 	linkedEntityId: number | undefined;
 	isSaved: boolean;
-	onSaved: (idx: number) => void;
+	savedStatementId: number | undefined;
+	onSaved: (idx: number, statementId: number) => void;
 }
 
 interface TransactionsTableProps {
@@ -387,6 +393,7 @@ const TabContent = ({
 	statementOwnerId,
 	linkedEntityId,
 	isSaved,
+	savedStatementId,
 	onSaved,
 }: TransactionViewerTabContentProps) => {
 	const { statementInfo, accountInfo, cardInfo, companyId } = fileUploadRes;
@@ -413,6 +420,7 @@ const TabContent = ({
 	const resolvedCardInfo = cardInfo[idx]
 		? { ...cardInfo[idx], cardId: cardInfo[idx].cardId ?? linkedEntityId }
 		: undefined;
+	const cardBalance = cardInfo[idx]?.balance;
 
 	const handleSaveTransactionsClick = async () => {
 		if (statementOwnerId == null || !user?.id) throw new Error();
@@ -446,8 +454,9 @@ const TabContent = ({
 			if (!res.ok) {
 				onError(await res.text());
 			} else {
+				const body = await res.json();
 				setSaved(true);
-				onSaved(idx);
+				onSaved(idx, body.statementId);
 				onSuccess();
 			}
 		} catch (e) {
@@ -473,6 +482,38 @@ const TabContent = ({
 
 	return (
 		<div className="flex flex-col gap-6">
+			{cardBalance && (
+				<div className="flex flex-wrap items-center gap-2">
+					<span className="text-sm font-medium">Statement balance check</span>
+					<StatementBalanceBadge balance={cardBalance} />
+					{cardBalance.status === "mismatch" &&
+						cardBalance.openingBalance !== null &&
+						cardBalance.closingBalance !== null && (
+							<span className="text-xs text-base-content/70">
+								Closing{" "}
+								{formatStatementBalance(
+									cardBalance.closingBalance,
+									cardBalance.currency,
+								)}{" "}
+								− opening{" "}
+								{formatStatementBalance(
+									cardBalance.openingBalance,
+									cardBalance.currency,
+								)}{" "}
+								={" "}
+								{formatStatementBalance(
+									cardBalance.closingBalance - cardBalance.openingBalance,
+									cardBalance.currency,
+								)}
+								, parsed transactions total{" "}
+								{formatStatementBalance(
+									cardBalance.parsedTotal,
+									cardBalance.currency,
+								)}
+							</span>
+						)}
+				</div>
+			)}
 			{isBroker && hasHoldings && (
 				<PortfolioTable
 					rows={holdingRows}
@@ -501,19 +542,30 @@ const TabContent = ({
 						<span>{error}</span>
 					</div>
 				)}
-				<button
-					type="button"
-					className="btn btn-primary btn-sm xl:btn-md"
-					disabled={
-						saved ||
-						requestSuccess ||
-						holdingsIncomplete ||
-						(!hasHoldings && !hasTransactions)
-					}
-					onClick={handleSaveTransactionsClick}
-				>
-					{saved ? "Saved" : saveLabel}
-				</button>
+				<div className="flex items-center gap-2">
+					{saved && savedStatementId !== undefined && (
+						<Link
+							to="/inventory/statements/$statementId"
+							params={{ statementId: `${savedStatementId}` }}
+							className="btn btn-outline btn-sm xl:btn-md"
+						>
+							View statement
+						</Link>
+					)}
+					<button
+						type="button"
+						className="btn btn-primary btn-sm xl:btn-md"
+						disabled={
+							saved ||
+							requestSuccess ||
+							holdingsIncomplete ||
+							(!hasHoldings && !hasTransactions)
+						}
+						onClick={handleSaveTransactionsClick}
+					>
+						{saved ? "Saved" : saveLabel}
+					</button>
+				</div>
 			</div>
 		</div>
 	);
@@ -530,7 +582,9 @@ export default function UploadViewer({
 	const [linkedEntities, setLinkedEntities] = useState<
 		Map<number, { statementOwnerId: number; entityId: number }>
 	>(new Map());
-	const [savedTabs, setSavedTabs] = useState<Set<number>>(new Set());
+	const [savedStatements, setSavedStatements] = useState<Map<number, number>>(
+		new Map(),
+	);
 	const [selectedTab, setSelectedTab] = useState(0);
 
 	// Compute unlinked entities from the upload response
@@ -571,10 +625,10 @@ export default function UploadViewer({
 		setEntitiesLinked(true);
 	};
 
-	const handleTabSaved = (idx: number) => {
-		setSavedTabs((prev) => {
-			const next = new Set(prev);
-			next.add(idx);
+	const handleTabSaved = (idx: number, statementId: number) => {
+		setSavedStatements((prev) => {
+			const next = new Map(prev);
+			next.set(idx, statementId);
 			return next;
 		});
 	};
@@ -592,7 +646,7 @@ export default function UploadViewer({
 		);
 	}
 
-	const savedCount = savedTabs.size;
+	const savedCount = savedStatements.size;
 	const totalTabs = fileUploadRes.taggedTransactions.length;
 
 	return (
@@ -610,6 +664,7 @@ export default function UploadViewer({
 						fileUploadRes.statementInfo.statementOwnerIds[idx];
 					const txnCount = transactionsPerAccount.length;
 					const holdingCount = fileUploadRes.portfolio[idx]?.length ?? 0;
+					const cardBalance = fileUploadRes.cardInfo[idx]?.balance;
 
 					const typeBadge = isBroker ? (
 						<span className="badge badge-primary badge-xs ml-1">Broker</span>
@@ -621,7 +676,7 @@ export default function UploadViewer({
 
 					const statusBadge = !hasOwnerId ? (
 						<span className="badge badge-warning badge-xs ml-1">Unlinked</span>
-					) : savedTabs.has(idx) ? (
+					) : savedStatements.has(idx) ? (
 						<span className="badge badge-success badge-xs ml-1">Saved</span>
 					) : (
 						<span className="badge badge-ghost badge-xs ml-1">Unsaved</span>
@@ -647,6 +702,11 @@ export default function UploadViewer({
 							{holdingCount > 0 && (
 								<span className="badge badge-info badge-xs ml-1">
 									{holdingCount} holdings
+								</span>
+							)}
+							{cardBalance && (
+								<span className="ml-1">
+									<StatementBalanceBadge balance={cardBalance} />
 								</span>
 							)}
 							{statusBadge}
@@ -684,7 +744,8 @@ export default function UploadViewer({
 							fileUploadRes.statementInfo.statementOwnerIds[selectedTab]
 						}
 						linkedEntityId={linked?.entityId}
-						isSaved={savedTabs.has(selectedTab)}
+						isSaved={savedStatements.has(selectedTab)}
+						savedStatementId={savedStatements.get(selectedTab)}
 						onSaved={handleTabSaved}
 					/>
 				);

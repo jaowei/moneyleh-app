@@ -1,10 +1,11 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import type { SplitEditorOpenHandler } from "../hooks/useTransactionSplitModal";
 import {
 	backendRouteClient,
 	type GetTransactionDataRes,
 } from "../lib/backend-clients";
+import { toLocaleDateString } from "../lib/date-utils";
 import {
 	type EditableTransactionField,
 	editableFields,
@@ -22,6 +23,7 @@ interface TransactionRowProps {
 	userId: string;
 	transaction: Transaction;
 	transactionIndex: number;
+	highlighted?: boolean;
 	onTagEditorOpen: (tags: UiTag[], currentIdxs: number[]) => void;
 	onTransactionSplitOpen: SplitEditorOpenHandler;
 	setTransactions: Dispatch<SetStateAction<Transaction[]>>;
@@ -33,6 +35,7 @@ export const AccountCardTransactionRow = ({
 	userId,
 	transaction,
 	transactionIndex,
+	highlighted = false,
 	onTagEditorOpen,
 	onTransactionSplitOpen,
 	setTransactions,
@@ -138,7 +141,10 @@ export const AccountCardTransactionRow = ({
 		}
 	};
 	return (
-		<tr>
+		<tr
+			id={`transaction-${transaction.id}`}
+			className={highlighted ? "bg-warning/20" : undefined}
+		>
 			{editableFields.map((field) => (
 				<EditableCell
 					key={field}
@@ -153,6 +159,24 @@ export const AccountCardTransactionRow = ({
 					onChange={(val) => handleCellChange(val, field)}
 				/>
 			))}
+			<td>
+				<div className="flex flex-wrap gap-1">
+					{transaction.statements.length > 0 ? (
+						transaction.statements.map((statement) => (
+							<Link
+								key={statement.id}
+								to="/inventory/statements/$statementId"
+								params={{ statementId: `${statement.id}` }}
+								className="badge badge-outline badge-sm"
+							>
+								{toLocaleDateString(statement.statementDate)}
+							</Link>
+						))
+					) : (
+						<span className="badge badge-ghost badge-sm">Manual</span>
+					)}
+				</div>
+			</td>
 			<td>
 				<TagTableViewer
 					selectedTags={transaction.tags}

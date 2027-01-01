@@ -19,6 +19,7 @@ import { Route as AuthenticatedInventoryIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedInventoryUploadRouteImport } from './routes/_authenticated/inventory.upload'
 import { Route as AuthenticatedSplitIndexRouteImport } from './routes/_authenticated/split.index'
 import { Route as AuthenticatedInventoryTypeIdRouteImport } from './routes/_authenticated/inventory.$type.$id'
+import { Route as AuthenticatedInventoryStatementsStatementIdRouteImport } from './routes/_authenticated/inventory.statements.$statementId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -73,6 +74,12 @@ const AuthenticatedInventoryTypeIdRoute =
     path: '/$type/$id',
     getParentRoute: () => AuthenticatedInventoryRouteRoute,
   } as any)
+const AuthenticatedInventoryStatementsStatementIdRoute =
+  AuthenticatedInventoryStatementsStatementIdRouteImport.update({
+    id: '/statements/$statementId',
+    path: '/statements/$statementId',
+    getParentRoute: () => AuthenticatedInventoryRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -84,6 +91,7 @@ export interface FileRoutesByFullPath {
   '/inventory/': typeof AuthenticatedInventoryIndexRoute
   '/split/': typeof AuthenticatedSplitIndexRoute
   '/inventory/$type/$id': typeof AuthenticatedInventoryTypeIdRoute
+  '/inventory/statements/$statementId': typeof AuthenticatedInventoryStatementsStatementIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesByTo {
   '/inventory': typeof AuthenticatedInventoryIndexRoute
   '/split': typeof AuthenticatedSplitIndexRoute
   '/inventory/$type/$id': typeof AuthenticatedInventoryTypeIdRoute
+  '/inventory/statements/$statementId': typeof AuthenticatedInventoryStatementsStatementIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +116,7 @@ export interface FileRoutesById {
   '/_authenticated/inventory/': typeof AuthenticatedInventoryIndexRoute
   '/_authenticated/split/': typeof AuthenticatedSplitIndexRoute
   '/_authenticated/inventory/$type/$id': typeof AuthenticatedInventoryTypeIdRoute
+  '/_authenticated/inventory/statements/$statementId': typeof AuthenticatedInventoryStatementsStatementIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/inventory/'
     | '/split/'
     | '/inventory/$type/$id'
+    | '/inventory/statements/$statementId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | '/inventory'
     | '/split'
     | '/inventory/$type/$id'
+    | '/inventory/statements/$statementId'
   id:
     | '__root__'
     | '/'
@@ -142,6 +154,7 @@ export interface FileRouteTypes {
     | '/_authenticated/inventory/'
     | '/_authenticated/split/'
     | '/_authenticated/inventory/$type/$id'
+    | '/_authenticated/inventory/statements/$statementId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -222,6 +235,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInventoryTypeIdRouteImport
       parentRoute: typeof AuthenticatedInventoryRouteRoute
     }
+    '/_authenticated/inventory/statements/$statementId': {
+      id: '/_authenticated/inventory/statements/$statementId'
+      path: '/statements/$statementId'
+      fullPath: '/inventory/statements/$statementId'
+      preLoaderRoute: typeof AuthenticatedInventoryStatementsStatementIdRouteImport
+      parentRoute: typeof AuthenticatedInventoryRouteRoute
+    }
   }
 }
 
@@ -229,6 +249,7 @@ interface AuthenticatedInventoryRouteRouteChildren {
   AuthenticatedInventoryUploadRoute: typeof AuthenticatedInventoryUploadRoute
   AuthenticatedInventoryIndexRoute: typeof AuthenticatedInventoryIndexRoute
   AuthenticatedInventoryTypeIdRoute: typeof AuthenticatedInventoryTypeIdRoute
+  AuthenticatedInventoryStatementsStatementIdRoute: typeof AuthenticatedInventoryStatementsStatementIdRoute
 }
 
 const AuthenticatedInventoryRouteRouteChildren: AuthenticatedInventoryRouteRouteChildren =
@@ -236,6 +257,8 @@ const AuthenticatedInventoryRouteRouteChildren: AuthenticatedInventoryRouteRoute
     AuthenticatedInventoryUploadRoute: AuthenticatedInventoryUploadRoute,
     AuthenticatedInventoryIndexRoute: AuthenticatedInventoryIndexRoute,
     AuthenticatedInventoryTypeIdRoute: AuthenticatedInventoryTypeIdRoute,
+    AuthenticatedInventoryStatementsStatementIdRoute:
+      AuthenticatedInventoryStatementsStatementIdRoute,
   }
 
 const AuthenticatedInventoryRouteRouteWithChildren =

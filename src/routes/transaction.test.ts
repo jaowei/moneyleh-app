@@ -81,9 +81,12 @@ describe("/api/transaction", () => {
 						.delete(transactionShares)
 						.where(eq(transactionShares.transactionId, target.id));
 				}
-				await db
-					.delete(transactions)
-					.where(eq(transactions.transactionDate, fixedDate));
+				await db.delete(transactions).where(
+					inArray(
+						transactions.id,
+						txnToDelete.map((target) => target.id),
+					),
+				);
 			}
 		} catch (e) {
 			console.log("Error deleting", e);
@@ -157,6 +160,7 @@ describe("/api/transaction", () => {
 
 		test("persists card balance and returns statement detail", async () => {
 			const statementDate = "2026-08-20T00:00:00.000Z";
+			const transactionDate = "2026-08-10T00:00:00.000Z";
 			const balance = {
 				currency: "SGD",
 				openingBalance: 100,
@@ -166,7 +170,14 @@ describe("/api/transaction", () => {
 				status: "balanced" as const,
 			};
 			const payload: PostTransactionPayload = {
-				transactions: [{ ...testTransaction, accountId: undefined, cardId: 1 }],
+				transactions: [
+					{
+						...testTransaction,
+						transactionDate,
+						accountId: undefined,
+						cardId: 1,
+					},
+				],
 				statementInfo: { statementDate, statementOwnershipId: 1 },
 				cardInfo: { cardId: 1, cardName: "test-card", balance },
 				companyId: 1,
@@ -177,6 +188,7 @@ describe("/api/transaction", () => {
 				...jsonHeader,
 			});
 			expect(res.status).toBe(201);
+			const created = (await res.json()) as { statementId: number };
 
 			const statement = (
 				await db
@@ -185,6 +197,20 @@ describe("/api/transaction", () => {
 					.where(eq(statements.statementDate, statementDate))
 			)[0];
 			if (!statement) throw new Error("statement not persisted");
+			expect(created.statementId).toBe(statement.id);
+
+			const manualTxn = (
+				await db
+					.insert(transactions)
+					.values({
+						...testTransaction,
+						transactionDate: "2026-08-15T00:00:00.000Z",
+						accountId: undefined,
+						cardId: 1,
+					})
+					.returning()
+			)[0];
+			if (!manualTxn) throw new Error("manual txn not inserted");
 			const balanceRows = await db
 				.select()
 				.from(statementBalances)
@@ -205,10 +231,49 @@ describe("/api/transaction", () => {
 			expect(detail.data.id).toBe(statement.id);
 			expect(detail.data.balances).toHaveLength(1);
 			expect(detail.data.balances[0].difference).toBe(0);
+			expect(detail.data.reconciliations).toHaveLength(1);
+			expect(detail.data.reconciliations[0].status).toBe("mismatch");
+			expect(
+				detail.data.reconciliations[0].candidates.some(
+					(candidate: { transactionId: number }) =>
+						candidate.transactionId === manualTxn.id,
+				),
+			).toBeTrue();
 			expect(detail.data.transactions).toHaveLength(1);
 			expect(detail.data.transactions[0].description).toBe(
 				testTransaction.description,
 			);
+			expect(detail.data.period.start).toBe(transactionDate);
+			expect(detail.data.unlinkedTransactions).toHaveLength(1);
+			expect(detail.data.unlinkedTransactions[0].id).toBe(manualTxn.id);
+
+			const listRes = await app.request(
+				`/api/transaction/${testUser.id}?type=card&cardId=1&limit=100`,
+			);
+			expect(listRes.status).toBe(200);
+			const list = (await listRes.json()) as any;
+			const linkedTxn = list.transactions.find(
+				(t: { transactionDate: string }) =>
+					t.transactionDate === transactionDate,
+			);
+			expect(linkedTxn.statements.map((s: { id: number }) => s.id)).toContain(
+				statement.id,
+			);
+			expect(list.statementOptions.map((s: { id: number }) => s.id)).toContain(
+				statement.id,
+			);
+
+			const filteredRes = await app.request(
+				`/api/transaction/${testUser.id}?type=card&cardId=1&limit=100&statementId=${statement.id}`,
+			);
+			expect(filteredRes.status).toBe(200);
+			const filtered = (await filteredRes.json()) as any;
+			expect(
+				filtered.transactions.some(
+					(t: { id: number }) => t.id === manualTxn.id,
+				),
+			).toBeFalse();
+			expect(filtered.transactions).toHaveLength(1);
 
 			getSessionSpy.mockResolvedValue(null as never);
 			const unauthRes = await app.request(

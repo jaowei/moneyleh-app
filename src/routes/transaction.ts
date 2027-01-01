@@ -17,6 +17,7 @@ import {
 	transactionShares,
 	transactionSharesInsertSchemaZ,
 	type transactionSharesSelectSchema,
+	transactionStatements,
 	transactions as transactionsDb,
 	transactionsInsertSchemaZ,
 	transactionsUpdateSchemaZ,
@@ -164,11 +165,13 @@ const getUserTransactionsQueryZ = z.discriminatedUnion("type", [
 	z.object({
 		type: z.literal("account"),
 		accountId: z.coerce.number(),
+		statementId: z.coerce.number().optional(),
 		...paginationZ.shape,
 	}),
 	z.object({
 		type: z.literal("card"),
 		cardId: z.coerce.number(),
+		statementId: z.coerce.number().optional(),
 		...paginationZ.shape,
 	}),
 ]);
@@ -233,6 +236,7 @@ export const transactionRoute = new Hono()
 			documentsToAdd: [],
 			insertedTransactionIds: [],
 		};
+		let persistedStatementId: number | undefined;
 		try {
 			db.transaction((tx) => {
 				appLogger("Checking statement details...");
@@ -241,6 +245,7 @@ export const transactionRoute = new Hono()
 					userId,
 					name: accountCardName,
 				});
+				persistedStatementId = statement.id;
 
 				assignEntityToUser(tx, {
 					userId,
@@ -297,7 +302,10 @@ export const transactionRoute = new Hono()
 			);
 		}
 
-		return c.text("All inserted", 201);
+		if (persistedStatementId === undefined) {
+			throw new HTTPException(500, { message: "Statement was not persisted" });
+		}
+		return c.json({ statementId: persistedStatementId }, 201);
 	})
 	.post("/csv", zodValidator("form", postTransactionCsvPayloadZ), async (c) => {
 		const { userId, accountId, cardId, file } = c.req.valid("form");
@@ -461,13 +469,26 @@ export const transactionRoute = new Hono()
 		zodValidator("query", getUserTransactionsQueryZ),
 		async (c) => {
 			const { userId } = c.req.param();
-			const { limit, offset, ...targetId } = c.req.valid("query");
+			const { limit, offset, statementId, ...targetId } = c.req.valid("query");
 
 			const isAccount = targetId.type === "account";
 			const usersFilter = eq(transactionsDb.userId, userId);
-			const transactionFilter = isAccount
-				? and(usersFilter, eq(transactionsDb.accountId, targetId.accountId))
-				: and(usersFilter, eq(transactionsDb.cardId, targetId.cardId));
+			const statementFilter = statementId
+				? inArray(
+						transactionsDb.id,
+						db
+							.select({ id: transactionStatements.transactionId })
+							.from(transactionStatements)
+							.where(eq(transactionStatements.statementId, statementId)),
+					)
+				: undefined;
+			const transactionFilter = and(
+				usersFilter,
+				isAccount
+					? eq(transactionsDb.accountId, targetId.accountId)
+					: eq(transactionsDb.cardId, targetId.cardId),
+				statementFilter,
+			);
 
 			await findUserOrThrow(userId);
 
@@ -542,6 +563,42 @@ export const transactionRoute = new Hono()
 				}
 			});
 			const transactionsToReturn = Array.from(uniqueTransactionsMap.values());
+			const statementLinks = transactionsToReturn.length
+				? await db
+						.select({
+							transactionId: transactionStatements.transactionId,
+							id: statements.id,
+							statementDate: statements.statementDate,
+						})
+						.from(transactionStatements)
+						.innerJoin(
+							statements,
+							eq(statements.id, transactionStatements.statementId),
+						)
+						.where(
+							and(
+								inArray(
+									transactionStatements.transactionId,
+									transactionsToReturn.map((t) => t.id),
+								),
+								eq(statements.userId, userId),
+							),
+						)
+						.orderBy(desc(statements.statementDate))
+				: [];
+			const statementsByTxn = new Map<
+				number,
+				{ id: number; statementDate: string }[]
+			>();
+			for (const link of statementLinks) {
+				const existing = statementsByTxn.get(link.transactionId) ?? [];
+				existing.push({ id: link.id, statementDate: link.statementDate });
+				statementsByTxn.set(link.transactionId, existing);
+			}
+			const transactionsWithStatements = transactionsToReturn.map((t) => ({
+				...t,
+				statements: statementsByTxn.get(t.id) ?? [],
+			}));
 
 			const totalNumTxnsQuery = await db
 				.select({ value: count(transactionsDb.id) })
@@ -653,12 +710,33 @@ export const transactionRoute = new Hono()
 				chartData[currency]?.balanceValues.push(...valueByYearMonth);
 			});
 
+			const entityFilter = isAccount
+				? eq(transactionsDb.accountId, targetId.accountId)
+				: eq(transactionsDb.cardId, targetId.cardId);
+			const statementOptions = await db
+				.selectDistinct({
+					id: statements.id,
+					statementDate: statements.statementDate,
+				})
+				.from(statements)
+				.innerJoin(
+					transactionStatements,
+					eq(transactionStatements.statementId, statements.id),
+				)
+				.innerJoin(
+					transactionsDb,
+					eq(transactionsDb.id, transactionStatements.transactionId),
+				)
+				.where(and(usersFilter, entityFilter))
+				.orderBy(desc(statements.statementDate));
+
 			return c.json({
 				displayName,
-				transactions: transactionsToReturn,
+				transactions: transactionsWithStatements,
 				transactionCount,
 				valueByCurrency,
 				chartData,
+				statementOptions,
 			});
 		},
 	)

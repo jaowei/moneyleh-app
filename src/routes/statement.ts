@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lt, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db/db";
@@ -10,6 +10,7 @@ import {
 	transactionStatements,
 	transactions,
 } from "../db/schema";
+import { buildStatementReconciliation } from "../lib/statementReconciliation";
 import { assertSelfAccess } from "./route.utils";
 
 export const statementRoute = new Hono()
@@ -51,13 +52,87 @@ export const statementRoute = new Hono()
 			)
 			.where(eq(transactionStatements.statementId, statementIdNum))
 			.orderBy(desc(transactions.transactionDate));
+		const linkedTransactions = linked.map((row) => row.transaction);
+
+		const previousStatement = (
+			await db
+				.select({ statementDate: statements.statementDate })
+				.from(statements)
+				.where(
+					and(
+						eq(statements.userId, statementRow.userId),
+						eq(
+							statements.statementOwnershipId,
+							statementRow.statementOwnershipId,
+						),
+						lt(statements.statementDate, statementRow.statementDate),
+					),
+				)
+				.orderBy(desc(statements.statementDate))
+				.limit(1)
+		)[0];
+		const explicitPeriodStart =
+			balances[0]?.periodStart ?? previousStatement?.statementDate ?? null;
+		const earliestLinked = linkedTransactions[0]
+			? linkedTransactions.reduce(
+					(earliest, txn) =>
+						txn.transactionDate < earliest ? txn.transactionDate : earliest,
+					linkedTransactions[0].transactionDate,
+				)
+			: undefined;
+		const periodStart = explicitPeriodStart ?? earliestLinked ?? null;
+
+		// Transactions with no statement link are treated as manually added. Show
+		// the ones inside this statement's card/account period so they can explain
+		// any balance difference.
+		const entityFilter = ownership?.cardId
+			? eq(transactions.cardId, ownership.cardId)
+			: ownership?.accountId
+				? eq(transactions.accountId, ownership.accountId)
+				: undefined;
+		let unlinkedTransactions: (typeof transactions.$inferSelect)[] = [];
+		if (entityFilter) {
+			const unlinkedFilters = [
+				eq(transactions.userId, statementRow.userId),
+				entityFilter,
+				lte(transactions.transactionDate, statementRow.statementDate),
+				sql`not exists (select 1 from transaction_statements ts where ts.transaction_id = ${transactions.id})`,
+			];
+			if (explicitPeriodStart) {
+				unlinkedFilters.push(
+					gt(transactions.transactionDate, explicitPeriodStart),
+				);
+			} else if (earliestLinked) {
+				unlinkedFilters.push(gte(transactions.transactionDate, earliestLinked));
+			}
+			unlinkedTransactions = await db
+				.select()
+				.from(transactions)
+				.where(and(...unlinkedFilters))
+				.orderBy(desc(transactions.transactionDate));
+		}
+
+		const reconciliations = balances.map((balance) => {
+			const matchesCard = (transaction: typeof transactions.$inferSelect) =>
+				balance.cardId === null || transaction.cardId === balance.cardId;
+			return buildStatementReconciliation({
+				balance,
+				linkedTransactions: linkedTransactions.filter(matchesCard),
+				unlinkedTransactions: unlinkedTransactions.filter(matchesCard),
+				periodStart: explicitPeriodStart,
+				periodEnd: statementRow.statementDate,
+			});
+		});
 
 		return c.json({
 			data: {
 				...statementRow,
 				ownership: ownership ?? null,
 				balances,
-				transactions: linked.map((row) => row.transaction),
+				reconciliations,
+				period: { start: periodStart, end: statementRow.statementDate },
+				transactions: linkedTransactions,
+				unlinkedTransactions,
 			},
 		});
 	})
